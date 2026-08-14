@@ -1,0 +1,26 @@
+/vendor/
+/node_modules/
+/build/
+
+# Never tracked in a library: a lock records a resolution consumers never use,
+# and it goes stale invisibly because CI resolves fresh.
+composer.lock
+
+.phpunit.result.cache
+.phpunit.cache/
+coverage/
+
+.DS_Store
+*.swp
+*.swo
+.idea/
+.vscode/
+
+# Vendored upstream archive kept locally for reference while the DigitalOcean
+# Spaces service is finished. Not part of the package.
+*.zip
+
+# Scratch copy of the DigitalOcean Spaces service, superseded by
+# Services/Disks/DigitalOceanSpacesService.php. It declares a namespace that
+# does not match its directory, so composer skips it for PSR-4 anyway.
+/src/Services/Disks/__/

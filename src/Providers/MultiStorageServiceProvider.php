@@ -1,0 +1,28 @@
+<?php
+
+namespace Simtabi\Laranail\MultiStorage\Providers;
+
+use Illuminate\Support\ServiceProvider;
+use Simtabi\Laranail\MultiStorage\Enum\MultiStorageDiskEnum;
+use Simtabi\Laranail\MultiStorage\MultiStorage;
+
+class MultiStorageServiceProvider extends ServiceProvider
+{
+    private string $basePath = __DIR__.'/../../';
+
+    public function register()
+    {
+        $this->mergeConfigFrom($this->basePath . 'config/config.php', 'laranail.multistorage');
+
+        $this->app->singleton(MultiStorage::class, function ($app) {
+            return new MultiStorage(diskName: MultiStorageDiskEnum::LOCAL_DISK);
+        });
+    }
+
+    public function boot()
+    {
+        $this->publishes([
+            $this->basePath . 'config/config.php' => config_path('laranail/multistorage.php'),
+        ], 'config');
+    }
+}

@@ -1,0 +1,76 @@
+{
+    "name": "laranail/multistorage",
+    "homepage": "https://opensource.simtabi.com/products/laranail/multistorage",
+    "support": {
+        "issues": "https://github.com/laranail/multistorage/issues",
+        "source": "https://github.com/laranail/multistorage",
+        "docs": "https://opensource.simtabi.com/documentation/laranail/multistorage/"
+    },
+    "description": "This package will help uploading and removing assets to multiple cloud storage disks",
+    "keywords": [
+        "cloudflare r2",
+        "contabo",
+        "backblaze b2",
+        "idrive e2",
+        "storj",
+        "wasabi",
+        "amazon s3",
+        "google drive",
+        "box",
+        "onedrive",
+        "dropbox",
+        "digitalocean"
+    ],
+    "type": "library",
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "Simtabi LLC",
+            "email": "opensource@simtabi.com",
+            "homepage": "https://opensource.simtabi.com",
+            "role": "Organization"
+        },
+        {
+            "name": "Imani Manyara",
+            "email": "imani@simtabi.com",
+            "role": "Maintainer"
+        }
+    ],
+    "require": {
+        "php": "^8.4.1 || ^8.5",
+        "illuminate/http": "^13.0",
+        "illuminate/support": "^13.0",
+        "tinify/tinify": "^1.6"
+    },
+    "require-dev": {
+        "orchestra/testbench": "^11.0",
+        "phpunit/phpunit": "^13.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Simtabi\\Laranail\\MultiStorage\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Simtabi\\Laranail\\MultiStorage\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Simtabi\\Laranail\\MultiStorage\\Providers\\MultiStorageServiceProvider"
+            ]
+        },
+        "branch-alias": {
+            "dev-main": "0.1.x-dev"
+        }
+    },
+    "prefer-stable": true,
+    "config": {
+        "sort-packages": true,
+        "preferred-install": "dist",
+        "optimize-autoloader": true
+    },
+    "minimum-stability": "stable"
+}

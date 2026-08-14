@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.4', '8.5']
+
+    name: PHP ${{ matrix.php }}
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mbstring, json
+          coverage: none
+
+      # --no-check-lock because no lock file is committed, by design: in a
+      # library a lock records a resolution consumers never use. Without the
+      # flag, strict mode fails on the absence rather than on anything wrong.
+      - name: Validate composer.json
+        run: composer validate --strict --no-check-lock
+
+      - name: Install dependencies
+        run: composer update --prefer-stable --no-interaction --no-progress
+
+      - name: Lint
+        run: find src config -name '*.php' -print0 | xargs -0 -n1 php -l
+
+  # No test job yet: this package ships no test suite. That is a gap, not a
+  # decision — see the Stability section of the README. A `Tests` workflow is
+  # added here the moment there is something for it to run, rather than a green
+  # badge over an empty directory.
