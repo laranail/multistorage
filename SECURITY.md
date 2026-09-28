@@ -9,10 +9,11 @@ Include the affected version, what an attacker can do with it, and the smallest
 reproduction you have. You will get an acknowledgement within a few working
 days.
 
-> **Prefer GitHub private vulnerability reporting** when you can: open it from this
-> repository's Security tab. The report arrives attached to the repo with a draft advisory
-> and a CVE request path already in place. Email is the fallback for anyone who would
-> rather not use GitHub.
+> **GitHub private vulnerability reporting is not available here.** It is a
+> public-repository feature and this repository is private, so its Security tab offers no
+> *Report a vulnerability* button and the API answers `404`. Email is the channel. If this
+> repository is ever made public, enable private vulnerability reporting and name it here
+> as the preferred route.
 
 ## Supported versions
 
