@@ -20,7 +20,7 @@ composer require laranail/multistorage
 php artisan vendor:publish --provider="Simtabi\Laranail\MultiStorage\Providers\MultiStorageServiceProvider"
 ```
 
-This publishes `config/multistorage.php`. Set the credentials for the disks you intend to use (see
+This publishes `config/laranail/multistorage.php`. Set the credentials for the disks you intend to use (see
 [Configuration](configuration.md)) and, optionally, a `TINIFY_API_KEY` to compress images on upload.
 
 ## Next steps
