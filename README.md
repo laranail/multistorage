@@ -14,7 +14,21 @@ composer require laranail/multistorage
 php artisan vendor:publish --provider="Simtabi\Laranail\MultiStorage\Providers\MultiStorageServiceProvider"
 ```
 
-## Quick start
+## Quick start guide and usage
+
+### Getting started
+
+1. Publish the config, which writes `config/laranail/multistorage.php`:
+
+   ```bash
+   php artisan vendor:publish --provider="Simtabi\Laranail\MultiStorage\Providers\MultiStorageServiceProvider"
+   ```
+
+2. Set the credentials for the disks you intend to use in that file (see
+   [Configuration](docs/configuration.md)) and, optionally, a `TINIFY_API_KEY` in `.env` to compress
+   images on upload. The local disk needs no credentials.
+
+### Usage
 
 ```php
 use Simtabi\Laranail\MultiStorage\MultiStorage;
@@ -27,6 +41,14 @@ $storage->upload('uploads/avatar.png', file_get_contents($request->file('avatar'
 $storage->exists('uploads/avatar.png'); // true
 
 $storage->delete('uploads/avatar.png');
+```
+
+Switch to a cloud disk and upload into a folder:
+
+```php
+$storage = (new MultiStorage(MultiStorageDiskEnum::WASABI))->getService();
+
+$storage->setFolder('uploads')->upload('avatar.png', file_get_contents($tmpPath));
 ```
 
 The full walkthrough is in [Getting started](docs/getting-started.md); everything else is in the [documentation index](#documentation).

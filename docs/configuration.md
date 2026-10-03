@@ -1,6 +1,6 @@
 # Configuration
 
-Every key in `config/multistorage.php` (published from the package's `config/config.php`). See the
+Every key in `config/laranail/multistorage.php` (published from the package's `config/config.php`). See the
 [Documentation index](../README.md#documentation).
 
 ## Keys

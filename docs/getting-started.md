@@ -10,7 +10,7 @@ composer require laranail/multistorage
 php artisan vendor:publish --provider="Simtabi\Laranail\MultiStorage\Providers\MultiStorageServiceProvider"
 ```
 
-Set the credentials for your chosen disk in `config/multistorage.php` — see [Installation](installation.md)
+Set the credentials for your chosen disk in `config/laranail/multistorage.php` — see [Installation](installation.md)
 and [Configuration](configuration.md).
 
 ## 2. Pick a disk + upload
