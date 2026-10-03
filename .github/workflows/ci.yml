@@ -72,7 +72,9 @@ jobs:
       - name: Lint
         run: find src config -name '*.php' -print0 | xargs -0 -n1 php -l
 
-  # No test job yet: this package ships no test suite. That is a gap, not a
-  # decision — see the Stability section of the README. A `Tests` workflow is
-  # added here the moment there is something for it to run, rather than a green
-  # badge over an empty directory.
+      # The suite is small -- it pins where the config is read and published --
+      # but it is the first thing here that runs package code rather than
+      # parsing it. Coverage of the disk services is still the gap the README's
+      # Stability section describes.
+      - name: Tests
+        run: vendor/bin/phpunit

@@ -23,6 +23,8 @@ class MultiStorageServiceProvider extends ServiceProvider
     {
         $this->publishes([
             $this->basePath . 'config/config.php' => config_path('laranail/multistorage.php'),
-        ], 'config');
+        // Vendor-scoped tag. The bare `config` tag is kept as a deprecated alias: it is shared with
+        // every package that does the same, so publishing it copies all of their configs at once.
+        ], ['laranail::multistorage-config', 'config']);
     }
 }

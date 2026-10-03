@@ -13,7 +13,12 @@ trait ServiceConfigTrait
      */
     public function fetchAllConfigs(): array
     {
-        return config('multistorage', []);
+        // The provider registers this at `laranail.multistorage`. Until 2026-10 it was read from the
+        // bare `multistorage` key, so every service received an empty config. A config already kept
+        // under the bare key is still honoured (deprecated), so an existing override keeps working.
+        return config('multistorage.services') !== null
+            ? config('multistorage', [])
+            : config('laranail.multistorage', []);
     }
 
     /**

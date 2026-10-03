@@ -14,15 +14,33 @@ composer require laranail/multistorage
 php artisan vendor:publish --provider="Simtabi\Laranail\MultiStorage\Providers\MultiStorageServiceProvider"
 ```
 
+## Quick start
+
+```php
+use Simtabi\Laranail\MultiStorage\MultiStorage;
+use Simtabi\Laranail\MultiStorage\Enum\MultiStorageDiskEnum;
+
+$storage = (new MultiStorage(MultiStorageDiskEnum::LOCAL_DISK))->getService();
+
+$storage->upload('uploads/avatar.png', file_get_contents($request->file('avatar')->path()));
+
+$storage->exists('uploads/avatar.png'); // true
+
+$storage->delete('uploads/avatar.png');
+```
+
+The full walkthrough is in [Getting started](docs/getting-started.md); everything else is in the [documentation index](#documentation).
+
 ## <a name="documentation"></a>Documentation
 
 Full documentation is at **[opensource.simtabi.com/documentation/laranail/multistorage](https://opensource.simtabi.com/documentation/laranail/multistorage/)** — installation, getting started, the fluent API, the supported disks, image compression, and configuration.
 
 ## Stability
 
-Pre-1.0 and **not yet covered by tests** — `tests/` is empty, so CI validates
-`composer.json` and lints the source and nothing more. Treat the fluent API as
-settled and the individual disk services as unproven until each has coverage.
+Pre-1.0 and **barely covered by tests**: the suite pins how configuration is
+read and published, and nothing else. Only the local disk is implemented; the
+other disk services are declared but their `upload`, `exists` and `delete` are
+not written yet, so treat them as unavailable rather than unproven.
 The DigitalOcean Spaces service in particular has a superseded scratch copy
 kept out of the repository.
 

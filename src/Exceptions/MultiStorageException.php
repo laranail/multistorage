@@ -13,7 +13,7 @@ class MultiStorageException extends Exception
      * @param int $code The Exception code.
      * @param \Exception|null $previous The previous exception used for the exception chaining.
      */
-    public function __construct($message = "", $code = 0, Exception $previous = null)
+    public function __construct($message = "", $code = 0, ?Exception $previous = null)
     {
         // You can implement any custom logic here, if needed
         parent::__construct($message, $code, $previous);
