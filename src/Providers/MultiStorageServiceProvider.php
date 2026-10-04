@@ -1,30 +1,41 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Simtabi\Laranail\MultiStorage\Providers;
 
-use Illuminate\Support\ServiceProvider;
-use Simtabi\Laranail\MultiStorage\Enum\MultiStorageDiskEnum;
+use Override;
 use Simtabi\Laranail\MultiStorage\MultiStorage;
+use Simtabi\Laranail\Package\Tools\Package;
+use Simtabi\Laranail\MultiStorage\Enum\MultiStorageDiskEnum;
+use Simtabi\Laranail\Package\Tools\Providers\PackageServiceProvider;
 
-class MultiStorageServiceProvider extends ServiceProvider
+/**
+ * Entry point for laranail/multistorage.
+ *
+ * Registered through laranail/package-tools, like the rest of the family: the
+ * config merges under `laranail.multistorage`, publishes to
+ * `config/laranail/multistorage.php`, and its only publish tag is the
+ * vendor-scoped `laranail::multistorage-config`.
+ *
+ * @internal Auto-discovered framework wiring; not part of the public API.
+ */
+final class MultiStorageServiceProvider extends PackageServiceProvider
 {
-    private string $basePath = __DIR__.'/../../';
-
-    public function register()
+    public function configurePackage(Package $package): void
     {
-        $this->mergeConfigFrom($this->basePath . 'config/multistorage.php', 'laranail.multistorage');
-
-        $this->app->singleton(MultiStorage::class, function ($app) {
-            return new MultiStorage(diskName: MultiStorageDiskEnum::LOCAL_DISK);
-        });
+        $package
+            ->name('laranail/multistorage')
+            ->setPublishTagId('multistorage')
+            ->hasConfigFile('multistorage');
     }
 
-    public function boot()
+    #[Override]
+    public function packageRegistered(): void
     {
-        $this->publishes([
-            $this->basePath . 'config/multistorage.php' => config_path('laranail/multistorage.php'),
-        // Vendor-scoped tag. The bare `config` tag is kept as a deprecated alias: it is shared with
-        // every package that does the same, so publishing it copies all of their configs at once.
-        ], ['laranail::multistorage-config', 'config']);
+        $this->app->singleton(
+            MultiStorage::class,
+            static fn (): MultiStorage => new MultiStorage(diskName: MultiStorageDiskEnum::LOCAL_DISK),
+        );
     }
 }

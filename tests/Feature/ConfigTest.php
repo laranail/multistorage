@@ -61,4 +61,11 @@ final class ConfigTest extends TestCase
         $this->assertNotEmpty($paths);
         $this->assertStringEndsWith('laranail/multistorage.php', array_values($paths)[0]);
     }
+
+    /** The bare `config` tag published every package's config at once; the provider no longer registers it. */
+    public function test_it_registers_no_bare_config_tag(): void
+    {
+        $this->assertSame([], ServiceProvider::pathsToPublish(MultiStorageServiceProvider::class, 'config'));
+        $this->assertContains('laranail::multistorage-config', ServiceProvider::publishableGroups());
+    }
 }
