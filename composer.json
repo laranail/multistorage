@@ -40,7 +40,8 @@
         "php": "^8.4.1 || ^8.5",
         "illuminate/http": "^13.0",
         "illuminate/support": "^13.0",
-        "tinify/tinify": "^1.6"
+        "tinify/tinify": "^1.6",
+        "laranail/package-tools": "^0.1"
     },
     "require-dev": {
         "orchestra/testbench": "^11.0",
@@ -72,5 +73,11 @@
         "preferred-install": "dist",
         "optimize-autoloader": true
     },
-    "minimum-stability": "stable"
+    "minimum-stability": "stable",
+    "repositories": [
+        {
+            "type": "vcs",
+            "url": "https://github.com/laranail/package-tools"
+        }
+    ]
 }
