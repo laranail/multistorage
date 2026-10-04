@@ -7,26 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Every disk works.** One implementation of every operation, in `MultiStorageServiceTemplate`,
+  runs against the Laravel filesystem each disk builds on first use. Until now twelve of the fourteen
+  disks were stubs whose `upload` and `delete` did nothing and whose `retrieve`/`exists`/`copy`/`move`
+  threw a `TypeError`.
+- **Fifteen S3-compatible disks share `S3CompatibleService`**, each deriving its endpoint from its
+  region: Amazon S3, Cloudflare R2 (from `account_id`), Contabo, Backblaze B2, iDrive e2, Storj, Wasabi
+  and DigitalOcean Spaces, plus new **MinIO, Hetzner, Akamai (Linode), Scaleway, Vultr, OVHcloud** and a
+  generic **S3-compatible** disk for any other endpoint. `league/flysystem-aws-s3-v3` is now required.
+- New disks: **FTP, SFTP, Google Cloud Storage and Azure Blob Storage**. With Bunny, Dropbox, Google
+  Drive and OneDrive, they use an adapter package that is suggested rather than required; using one
+  that is not installed throws with the `composer require` line to run.
+- **Box** through the package's own `Support\Box\BoxAdapter`, since no maintained Flysystem 3
+  adapter exists.
+- Dropbox, OneDrive and Box take long-lived credentials (a refresh token, or an app's client id and
+  secret) and exchange them for access tokens on demand, cached by `Support\Auth\OAuthTokenFetcher`.
+  Their access tokens expire within hours, so a disk configured with one stopped working the same day.
+- `copyTo()` and `moveTo()` between disks (streamed), `url()`, `temporaryUrl()`, `filesystem()` and
+  `path()` on every service; `MultiStorage::disk()`, `serviceClass()` and `serviceFor()`;
+  `MultiStorageDiskEnum::label()`. The container resolves `MultiStorageInterface` to the default disk.
+- `withCompression()` runs PNG, JPEG, WebP and AVIF content through an `ImageCompressor` (TinyPNG by
+  default) before writing. `tinify/tinify` was required and `tinify_key` configured, but nothing
+  called them.
+- Every setting has a `LARANAIL_MULTISTORAGE_*` environment variable. `TINIFY_API_KEY`, `KABATI_FOLDER`
+  and the `DO_*` names are still read as fallbacks.
+- `docs/tools/disks.md`: every disk, its endpoint, settings and package.
+
+- A `Quick start guide and usage` section in the README.
+
 ### Changed
 
 - The service provider registers through `laranail/package-tools`, like the rest of the laranail
   family. The config still merges under `laranail.multistorage` and publishes to
   `config/laranail/multistorage.php`; the package's own file is now `config/multistorage.php`.
-
-### Removed
-
-- The bare `config` publish tag. It was shared with every package that registers the same word, so
-  `vendor:publish --tag=config` copied all of their configs at once. Use
-  `--tag=laranail::multistorage-config`.
-
-### Fixed
-
-- **Configuration is read where the provider registers it.** `ServiceConfigTrait` read the bare
-  `multistorage` key while the defaults and the published file live at `laranail.multistorage`,
-  so every disk service received an empty config. It now reads `laranail.multistorage`.
-- `MultiStorageException` declares `?Exception $previous`, which PHP 8.4 deprecates leaving implicit.
-
-### Changed
 
 - The config publishes under `laranail::multistorage-config`. The bare `config` tag still works
   (deprecated) -- it is shared with every package that does the same.
@@ -37,6 +52,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A config kept under the bare `multistorage` key is still honoured.
 - The bare `config` publish tag.
 
-### Added
+### Removed
 
-- A `Quick start` section in the README, on the local disk -- the one disk implemented today.
+- The bare `config` publish tag. It was shared with every package that registers the same word, so
+  `vendor:publish --tag=config` copied all of their configs at once. Use
+  `--tag=laranail::multistorage-config`.
+
+### Fixed
+
+- `LocalStorageService` failed to load: its `retrieve(): mixed` was incompatible with the template's
+  `retrieve(): static`. The provider's singleton built it, so resolving `MultiStorage` or its facade
+  was a fatal error. `MultiStorageInterface::retrieve()` now declares `mixed` (an implementation that
+  returns `static` remains compatible) and returns the contents, or `null` when the file is missing.
+- `FlareR2Service` failed to load: it redeclared the template's protected `$client` as private.
+- `MultiStorageDiskEnum::BUNNY` had no factory arm, and `new MultiStorage()` without a disk
+  dereferenced null instead of using `services.default`, as documented.
+- `setFolder()` is applied to every path. Without a call, paths are unchanged.
+- A write that fails throws `MultiStorageException` instead of reporting success.
+- `copy()` and `move()` on S3-compatible stores no longer read the source ACL (`GetObjectAcl`), which
+  R2, B2 and others do not implement. Amazon S3 keeps it; any disk can set `retain_visibility`.
+- The `local` disk's config entry was named "Cloudflare R2".
+- The README named the community inbox as the vulnerability address; it is security@simtabi.com.
+
+- **Configuration is read where the provider registers it.** `ServiceConfigTrait` read the bare
+  `multistorage` key while the defaults and the published file live at `laranail.multistorage`,
+  so every disk service received an empty config. It now reads `laranail.multistorage`.
+- `MultiStorageException` declares `?Exception $previous`, which PHP 8.4 deprecates leaving implicit.
+

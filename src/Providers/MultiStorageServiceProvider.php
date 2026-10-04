@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\MultiStorage\Providers;
 
 use Override;
+use Simtabi\Laranail\MultiStorage\Contracts\ImageCompressor;
+use Simtabi\Laranail\MultiStorage\Contracts\MultiStorageInterface;
 use Simtabi\Laranail\MultiStorage\MultiStorage;
+use Simtabi\Laranail\MultiStorage\Support\TinifyCompressor;
 use Simtabi\Laranail\Package\Tools\Package;
-use Simtabi\Laranail\MultiStorage\Enum\MultiStorageDiskEnum;
 use Simtabi\Laranail\Package\Tools\Providers\PackageServiceProvider;
 
 /**
@@ -33,9 +35,17 @@ final class MultiStorageServiceProvider extends PackageServiceProvider
     #[Override]
     public function packageRegistered(): void
     {
+        // The configured default disk (`local` unless services.default says otherwise).
+        $this->app->singleton(MultiStorage::class, static fn (): MultiStorage => new MultiStorage());
+
+        $this->app->bind(
+            MultiStorageInterface::class,
+            static fn ($app): MultiStorageInterface => $app->make(MultiStorage::class)->getService(),
+        );
+
         $this->app->singleton(
-            MultiStorage::class,
-            static fn (): MultiStorage => new MultiStorage(diskName: MultiStorageDiskEnum::LOCAL_DISK),
+            ImageCompressor::class,
+            static fn ($app): ImageCompressor => new TinifyCompressor($app['config']->get('laranail.multistorage.tinify_key')),
         );
     }
 }

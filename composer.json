@@ -40,12 +40,30 @@
         "php": "^8.4.1 || ^8.5",
         "illuminate/http": "^13.0",
         "illuminate/support": "^13.0",
-        "tinify/tinify": "^1.6",
-        "laranail/package-tools": "^0.1"
+        "laranail/package-tools": "^0.1",
+        "league/flysystem-aws-s3-v3": "^3.22",
+        "tinify/tinify": "^1.6"
     },
     "require-dev": {
+        "azure-oss/storage-blob-flysystem": "^2.2.2",
+        "azure-oss/storage-common": "^2.1",
+        "league/flysystem-ftp": "^3.0",
+        "league/flysystem-sftp-v3": "^3.0",
         "orchestra/testbench": "^11.0",
-        "phpunit/phpunit": "^13.0"
+        "phpunit/phpunit": "^13.0",
+        "platformcommunity/flysystem-bunnycdn": "^3.4",
+        "spatie/dropbox-api": "^1.20",
+        "spatie/flysystem-dropbox": "^3.1"
+    },
+    "suggest": {
+        "league/flysystem-ftp": "Required for the FTP disk (^3.0).",
+        "league/flysystem-sftp-v3": "Required for the SFTP disk (^3.0).",
+        "league/flysystem-google-cloud-storage": "Required for the Google Cloud Storage disk (^3.0).",
+        "azure-oss/storage-blob-flysystem": "Required for the Azure Blob Storage disk (^2.2.2).",
+        "spatie/flysystem-dropbox": "Required for the Dropbox disk (^3.1, with spatie/dropbox-api ^1.20 for refresh tokens).",
+        "masbug/flysystem-google-drive-ext": "Required for the Google Drive disk (^2.5).",
+        "justus/flysystem-onedrive": "Required for the Microsoft OneDrive disk (^2.0).",
+        "platformcommunity/flysystem-bunnycdn": "Required for the Bunny Storage disk (^3.4)."
     },
     "autoload": {
         "psr-4": {
@@ -78,6 +96,16 @@
         {
             "type": "vcs",
             "url": "https://github.com/laranail/package-tools"
+        },
+        {
+            "type": "composer",
+            "url": "https://repo.packagist.org",
+            "exclude": [
+                "laranail/*"
+            ]
+        },
+        {
+            "packagist.org": false
         }
     ]
 }

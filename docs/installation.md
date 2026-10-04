@@ -21,13 +21,27 @@ php artisan vendor:publish --provider="Simtabi\Laranail\MultiStorage\Providers\M
 ```
 
 This publishes `config/laranail/multistorage.php`. Set the credentials for the disks you intend to use (see
-[Configuration](configuration.md)) and, optionally, a `TINIFY_API_KEY` to compress images on upload.
+[Configuration](configuration.md)) and, optionally, a TinyPNG key to compress images on upload.
+
+## Install a disk's package
+
+The S3-compatible disks need nothing more. FTP, SFTP, Google Cloud Storage, Azure Blob, Bunny,
+Dropbox, Google Drive and OneDrive each use a Flysystem adapter that is suggested rather than
+required, so an application installs only the ones it uses:
+
+```bash
+composer require league/flysystem-sftp-v3
+```
+
+The [Disks](tools/disks.md) page names the package for each. Using a disk whose package is missing
+throws a `MultiStorageException` with the `composer require` line to run.
 
 ## Next steps
 
 - [Getting started](getting-started.md) — upload + delete a file.
 - [Configuration](configuration.md) — every config key + per-disk credentials.
 - [Storage API](tools/api.md) — the full service method reference.
+- [Disks](tools/disks.md) — every disk, its settings, and the package it needs.
 
 ---
 

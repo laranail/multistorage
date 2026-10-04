@@ -3,7 +3,7 @@
 [![Latest tag](https://img.shields.io/github/v/tag/laranail/multistorage?style=flat-square&label=version)](https://github.com/laranail/multistorage/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-> Upload, manage, and remove assets across many cloud storage disks in Laravel — one fluent API (`upload`/`update`/`delete`/`rename`/`copy`/`move`/`retrieve`/`exists`), 14 providers selected by `MultiStorageDiskEnum`, with optional TinyPNG image compression.
+> Upload, manage, and remove files across 25 storage disks in Laravel — S3 and every major S3-compatible store, Google Cloud Storage, Azure, Dropbox, Google Drive, OneDrive, Box, Bunny, FTP and SFTP — through one fluent API, with optional TinyPNG image compression.
 
 Requires PHP `^8.4.1 || ^8.5` and Laravel `^13.0`.
 
@@ -24,9 +24,13 @@ php artisan vendor:publish --provider="Simtabi\Laranail\MultiStorage\Providers\M
    php artisan vendor:publish --provider="Simtabi\Laranail\MultiStorage\Providers\MultiStorageServiceProvider"
    ```
 
-2. Set the credentials for the disks you intend to use in that file (see
-   [Configuration](docs/configuration.md)) and, optionally, a `TINIFY_API_KEY` in `.env` to compress
-   images on upload. The local disk needs no credentials.
+2. Set the credentials for the disks you use in `.env`. Every setting has a
+   `LARANAIL_MULTISTORAGE_*` variable, for example `LARANAIL_MULTISTORAGE_WASABI_KEY`; the
+   [Disks](docs/tools/disks.md) page lists them. The local disk needs none.
+
+3. For FTP, SFTP, Google Cloud Storage, Azure, Bunny, Dropbox, Google Drive or OneDrive, install that
+   disk's adapter, for example `composer require spatie/flysystem-dropbox`. The S3-compatible disks
+   and Box need nothing more.
 
 ### Usage
 
@@ -36,7 +40,7 @@ use Simtabi\Laranail\MultiStorage\Enum\MultiStorageDiskEnum;
 
 $storage = (new MultiStorage(MultiStorageDiskEnum::LOCAL_DISK))->getService();
 
-$storage->upload('uploads/avatar.png', file_get_contents($request->file('avatar')->path()));
+$storage->upload('uploads/avatar.png', $request->file('avatar'));
 
 $storage->exists('uploads/avatar.png'); // true
 
@@ -48,7 +52,9 @@ Switch to a cloud disk and upload into a folder:
 ```php
 $storage = (new MultiStorage(MultiStorageDiskEnum::WASABI))->getService();
 
-$storage->setFolder('uploads')->upload('avatar.png', file_get_contents($tmpPath));
+$storage->setFolder('uploads')->upload('avatar.png', $request->file('avatar'));   // uploads/avatar.png
+
+$storage->copyTo(app(MultiStorage::class)->disk('cloudflare_r2'), 'avatar.png');  // mirror to R2
 ```
 
 The full walkthrough is in [Getting started](docs/getting-started.md); everything else is in the [documentation index](#documentation).
@@ -59,19 +65,17 @@ Full documentation is at **[opensource.simtabi.com/documentation/laranail/multis
 
 ## Stability
 
-Pre-1.0 and **barely covered by tests**: the suite pins how configuration is
-read and published, and nothing else. Only the local disk is implemented; the
-other disk services are declared but their `upload`, `exists` and `delete` are
-not written yet, so treat them as unavailable rather than unproven.
-The DigitalOcean Spaces service in particular has a superseded scratch copy
-kept out of the repository.
+Pre-1.0. Every disk is implemented and each one's construction and settings are tested; the shared
+operations are tested end to end on the local disk, on S3 through the AWS SDK's mock handler, and on
+Box against a stateful fake of its API. The hosted drives (Dropbox, Google Drive, OneDrive) and the
+other stores have not been run against a live account in CI.
 
 Constraints resolve `^0.1`; new SemVer minors begin at 1.0.
 
 ## Contributing & security
 
 Issues and PRs are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md). Report vulnerabilities per
-[SECURITY.md](SECURITY.md) (opensource@simtabi.com); participation follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+[SECURITY.md](SECURITY.md) (security@simtabi.com); participation follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## License
 

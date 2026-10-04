@@ -21,7 +21,14 @@ interface MultiStorageInterface
 
     public function rename(string $from, string $to): static;
 
-    public function retrieve(string $path): static;
+    /**
+     * The file's contents, or null when it does not exist.
+     *
+     * Declared `static` until 2026-10, which no implementation could satisfy while returning the
+     * contents; the one implementer that tried failed to load. Widened, so an implementation that
+     * still returns `static` remains compatible.
+     */
+    public function retrieve(string $path): mixed;
 
     public function exists(string $path): bool;
 
