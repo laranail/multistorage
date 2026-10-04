@@ -2,13 +2,31 @@
 
 namespace Simtabi\Laranail\MultiStorage\Services;
 
+use DateTimeInterface;
+use Illuminate\Contracts\Filesystem\Filesystem;
+use Illuminate\Filesystem\FilesystemAdapter as LaravelFilesystemAdapter;
+use League\Flysystem\Filesystem as Flysystem;
+use League\Flysystem\FilesystemAdapter;
+use SplFileInfo;
+use Simtabi\Laranail\MultiStorage\Contracts\ImageCompressor;
 use Simtabi\Laranail\MultiStorage\Contracts\MultiStorageInterface;
 use Simtabi\Laranail\MultiStorage\Enum\MultiStorageDiskEnum;
+use Simtabi\Laranail\MultiStorage\Exceptions\MultiStorageException;
 use Simtabi\Laranail\MultiStorage\Traits\ServiceConfigTrait;
+use Throwable;
 
+/**
+ * Every operation, implemented once, against the filesystem a disk builds.
+ *
+ * A disk service supplies only buildFilesystem(). It is called on the first operation, never in the
+ * constructor, so creating a service needs neither the network nor the disk's optional adapter.
+ */
 abstract class MultiStorageServiceTemplate implements MultiStorageInterface
 {
     use ServiceConfigTrait;
+
+    /** The image types TinyPNG accepts. */
+    private const array COMPRESSIBLE = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
 
     protected string $diskName;
     protected ?string $rootFolderName = null;
@@ -16,6 +34,10 @@ abstract class MultiStorageServiceTemplate implements MultiStorageInterface
 
     protected object|null $client;
     protected string $bucket;
+
+    protected ?Filesystem $filesystem = null;
+    protected bool $compress = false;
+    protected ?ImageCompressor $compressor = null;
 
     public function __construct(array $config, ?MultiStorageDiskEnum $diskName = null)
     {
@@ -26,14 +48,35 @@ abstract class MultiStorageServiceTemplate implements MultiStorageInterface
         }
     }
 
+    /**
+     * Build the Laravel filesystem this disk reads and writes through.
+     *
+     * @throws MultiStorageException
+     */
+    protected function buildFilesystem(): Filesystem
+    {
+        throw MultiStorageException::unsupportedDisk($this->diskName ?? static::class);
+    }
+
+    /**
+     * The underlying Laravel filesystem, built on first use.
+     *
+     * @throws MultiStorageException
+     */
+    public function filesystem(): Filesystem
+    {
+        return $this->filesystem ??= $this->buildFilesystem();
+    }
+
     public function setFolder(?string $folderName = null): static
     {
         if (empty($folderName)) {
-            $folderName = $this->getRootFolderName();
-            $folderName = (!empty($folderName) ? $folderName . '/' : '');
+            $folderName = config('laranail.multistorage.root_folder_name');
         }
 
-        $this->rootFolderName = $folderName;
+        $folderName = trim((string) $folderName, '/');
+
+        $this->rootFolderName = $folderName === '' ? null : $folderName . '/';
 
         return $this;
     }
@@ -54,84 +97,190 @@ abstract class MultiStorageServiceTemplate implements MultiStorageInterface
         return $this;
     }
 
+    /**
+     * Run image content through the configured ImageCompressor before it is written.
+     */
+    public function withCompression(bool $compress = true): static
+    {
+        $this->compress = $compress;
+
+        return $this;
+    }
+
+    public function setCompressor(ImageCompressor $compressor): static
+    {
+        $this->compressor = $compressor;
+
+        return $this;
+    }
+
+    /**
+     * The path as stored: the folder set with setFolder(), then the path.
+     */
+    public function path(string $path): string
+    {
+        $path = ltrim($path, '/');
+
+        return $this->rootFolderName === null ? $path : $this->rootFolderName . $path;
+    }
+
+    /**
+     * @param string|resource|SplFileInfo $content
+     */
     public function upload(string $path, mixed $content): static
     {
-        // Implement cloud-specific upload logic in subclasses
+        $target = $this->path($path);
+        $opened = null;
+
+        if ($content instanceof SplFileInfo) {
+            $content = $this->compress
+                ? (string) file_get_contents($content->getRealPath())
+                : ($opened = fopen($content->getRealPath(), 'rb'));
+        }
+
+        if ($this->compress && is_string($content)) {
+            $content = $this->compressed($content);
+        }
+
+        try {
+            $written = $this->filesystem()->put($target, $content);
+        } catch (MultiStorageException $e) {
+            throw $e;
+        } catch (Throwable $e) {
+            throw new MultiStorageException("Could not write [{$target}] to the [{$this->diskName}] disk: {$e->getMessage()}", 0, $e instanceof \Exception ? $e : null);
+        } finally {
+            if (is_resource($opened)) {
+                fclose($opened);
+            }
+        }
+
+        if ($written === false) {
+            throw new MultiStorageException("Could not write [{$target}] to the [{$this->diskName}] disk.");
+        }
+
         return $this;
     }
 
     public function update(string $path, mixed $content): static
     {
-        // Implement cloud-specific update logic in subclasses, if different from upload
-        return $this;
+        return $this->upload($path, $content);
     }
 
     public function delete(string $path): static
     {
-        // Implement cloud-specific delete logic in subclasses
+        $this->filesystem()->delete($this->path($path));
+
         return $this;
     }
 
     public function rename(string $from, string $to): static
     {
-        // Implement cloud-specific rename logic in subclasses
-        // This might involve copying the file to the new path and deleting the old one
-        return $this;
+        return $this->move($from, $to);
     }
 
-    public function retrieve(string $path): static
+    /**
+     * The file's contents, or null when it does not exist.
+     */
+    public function retrieve(string $path): mixed
     {
-        // Implement cloud-specific retrieve logic in subclasses
-        // This should return the content of the file
+        $target = $this->path($path);
+
+        return $this->filesystem()->exists($target) ? $this->filesystem()->get($target) : null;
     }
 
     public function exists(string $path): bool
     {
-        // Implement cloud-specific exists logic in subclasses
-        // This method checks if a file exists at the given path
+        return $this->filesystem()->exists($this->path($path));
     }
 
     public function copy(string $from, string $to): static
     {
+        $this->filesystem()->copy($this->path($from), $this->path($to));
 
+        return $this;
     }
 
     public function move(string $from, string $to): static
     {
+        $this->filesystem()->move($this->path($from), $this->path($to));
 
+        return $this;
     }
 
-
-
-    public function fetchFileInfo(string $path): array
+    /**
+     * Copy a file from this disk to another one, streamed rather than held in memory.
+     */
+    public function copyTo(MultiStorageInterface $target, string $from, ?string $to = null): static
     {
-        $fetchFileProperties = function (string $path) {
-            // Placeholder for fetching additional file properties
-        };
+        $to ??= $from;
 
-        $fetchExifData = function (string $path) {
-            // Fetch EXIF data for the file, if applicable and available
-            // Placeholder for implementation
-        };
+        if (! $target instanceof self) {
+            $target->upload($to, $this->retrieve($from));
 
-        $fetchBasicMetadata = function (string $path) {
-            // Placeholder for fetching basic file metadata like size and MIME type
-            // Implementation will vary based on the storage service
-        };
-
-        $isImage = function (string $mimeType) {
-            // Determine if the file is an image based on its MIME type
-            return str_starts_with($mimeType, 'image/');
-        };
-
-        $info = $fetchBasicMetadata($path);
-
-        if ($isImage($info['mimetype'])) {
-            $info['exif'] = $fetchExifData($path);
+            return $this;
         }
 
-        // Merge in any additional properties specific to the file or storage service
-        $info['properties'] = $fetchFileProperties($path);
+        $stream = $this->filesystem()->readStream($this->path($from));
+
+        if (! is_resource($stream)) {
+            throw new MultiStorageException("Could not read [{$this->path($from)}] from the [{$this->diskName}] disk.");
+        }
+
+        try {
+            $target->upload($to, $stream);
+        } finally {
+            if (is_resource($stream)) {
+                fclose($stream);
+            }
+        }
+
+        return $this;
+    }
+
+    /**
+     * Copy a file to another disk, then delete it here.
+     */
+    public function moveTo(MultiStorageInterface $target, string $from, ?string $to = null): static
+    {
+        $this->copyTo($target, $from, $to);
+
+        return $this->delete($from);
+    }
+
+    public function url(string $path): string
+    {
+        return $this->filesystem()->url($this->path($path));
+    }
+
+    public function temporaryUrl(string $path, DateTimeInterface $expiration, array $options = []): string
+    {
+        return $this->filesystem()->temporaryUrl($this->path($path), $expiration, $options);
+    }
+
+    /**
+     * Size, modification time and MIME type, plus EXIF for JPEG and TIFF images when the exif
+     * extension is loaded. An empty array when the file does not exist.
+     */
+    public function fetchFileInfo(string $path): array
+    {
+        $target = $this->path($path);
+        $disk   = $this->filesystem();
+
+        if (! $disk->exists($target)) {
+            return [];
+        }
+
+        $info = [
+            'path'          => $target,
+            'disk'          => $this->diskName,
+            'size'          => $disk->size($target),
+            'last_modified' => $disk->lastModified($target),
+            'mimetype'      => $this->attempt(fn () => $disk->mimeType($target)),
+        ];
+
+        if (in_array($info['mimetype'], ['image/jpeg', 'image/tiff'], true) && function_exists('exif_read_data')) {
+            $info['exif'] = $this->exif((string) $disk->get($target));
+        }
 
         return $info;
     }
@@ -147,4 +296,85 @@ abstract class MultiStorageServiceTemplate implements MultiStorageInterface
         return filter_var($path, FILTER_VALIDATE_URL) !== false;
     }
 
+    /**
+     * The disk's own settings: the `config` block under its entry.
+     */
+    protected function settings(): array
+    {
+        return (array) ($this->config['config'] ?? []);
+    }
+
+    protected function setting(string $key, mixed $default = null): mixed
+    {
+        $value = $this->settings()[$key] ?? null;
+
+        return $value === null || $value === '' ? $default : $value;
+    }
+
+    /**
+     * @param list<string> $keys
+     *
+     * @throws MultiStorageException
+     */
+    protected function requireSettings(array $keys): void
+    {
+        $missing = array_values(array_filter($keys, fn (string $key): bool => $this->setting($key) === null));
+
+        if ($missing !== []) {
+            throw MultiStorageException::missingConfig($this->diskName, $missing);
+        }
+    }
+
+    /**
+     * @throws MultiStorageException
+     */
+    protected function requireClass(string $class, string $package): void
+    {
+        if (! class_exists($class)) {
+            throw MultiStorageException::missingAdapter($this->diskName, $package);
+        }
+    }
+
+    /**
+     * Wrap a Flysystem adapter as a Laravel filesystem that throws instead of returning false.
+     */
+    protected function wrap(FilesystemAdapter $adapter, array $config = []): Filesystem
+    {
+        $config += ['throw' => true];
+
+        return new LaravelFilesystemAdapter(new Flysystem($adapter, $config), $adapter, $config);
+    }
+
+    private function compressed(string $content): string
+    {
+        $mime = (new \finfo(FILEINFO_MIME_TYPE))->buffer($content) ?: '';
+
+        if (! in_array($mime, self::COMPRESSIBLE, true)) {
+            return $content;
+        }
+
+        return ($this->compressor ?? app(ImageCompressor::class))->compress($content);
+    }
+
+    private function exif(string $content): array
+    {
+        $tmp = tempnam(sys_get_temp_dir(), 'laranail-multistorage-');
+
+        try {
+            file_put_contents($tmp, $content);
+
+            return @exif_read_data($tmp) ?: [];
+        } finally {
+            @unlink($tmp);
+        }
+    }
+
+    private function attempt(callable $read): mixed
+    {
+        try {
+            return $read();
+        } catch (Throwable) {
+            return null;
+        }
+    }
 }
