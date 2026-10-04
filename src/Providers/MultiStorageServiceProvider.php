@@ -12,7 +12,7 @@ class MultiStorageServiceProvider extends ServiceProvider
 
     public function register()
     {
-        $this->mergeConfigFrom($this->basePath . 'config/config.php', 'laranail.multistorage');
+        $this->mergeConfigFrom($this->basePath . 'config/multistorage.php', 'laranail.multistorage');
 
         $this->app->singleton(MultiStorage::class, function ($app) {
             return new MultiStorage(diskName: MultiStorageDiskEnum::LOCAL_DISK);
@@ -22,7 +22,7 @@ class MultiStorageServiceProvider extends ServiceProvider
     public function boot()
     {
         $this->publishes([
-            $this->basePath . 'config/config.php' => config_path('laranail/multistorage.php'),
+            $this->basePath . 'config/multistorage.php' => config_path('laranail/multistorage.php'),
         // Vendor-scoped tag. The bare `config` tag is kept as a deprecated alias: it is shared with
         // every package that does the same, so publishing it copies all of their configs at once.
         ], ['laranail::multistorage-config', 'config']);
