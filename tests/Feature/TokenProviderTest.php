@@ -4,18 +4,18 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\MultiStorage\Tests\Feature;
 
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
 use GuzzleHttp\Exception\ClientException;
 use GuzzleHttp\Psr7\Request as PsrRequest;
 use GuzzleHttp\Psr7\Response as PsrResponse;
-use Illuminate\Http\Client\Request;
-use Illuminate\Support\Facades\Http;
-use Simtabi\Laranail\MultiStorage\Enum\MultiStorageDiskEnum;
-use Simtabi\Laranail\MultiStorage\Exceptions\MultiStorageException;
 use Simtabi\Laranail\MultiStorage\MultiStorage;
-use Simtabi\Laranail\MultiStorage\Services\Disks\MicrosoftOneDriveService;
-use Simtabi\Laranail\MultiStorage\Support\Auth\OAuthTokenFetcher;
-use Simtabi\Laranail\MultiStorage\Support\Dropbox\DropboxTokenProvider;
 use Simtabi\Laranail\MultiStorage\Tests\TestCase;
+use Simtabi\Laranail\MultiStorage\Enum\MultiStorageDiskEnum;
+use Simtabi\Laranail\MultiStorage\Support\Auth\OAuthTokenFetcher;
+use Simtabi\Laranail\MultiStorage\Exceptions\MultiStorageException;
+use Simtabi\Laranail\MultiStorage\Support\Dropbox\DropboxTokenProvider;
+use Simtabi\Laranail\MultiStorage\Services\Disks\MicrosoftOneDriveService;
 
 /**
  * Dropbox, Microsoft Graph and Box tokens expire within hours, so those disks are configured with
@@ -54,7 +54,7 @@ final class TokenProviderTest extends TestCase
         $this->app->make(OAuthTokenFetcher::class)->fetch('box', self::URL, ['client_secret' => 'hunter2-very-secret']);
 
         $store = $this->app['cache']->store()->getStore();
-        $keys  = array_keys((fn () => $this->storage)->call($store));
+        $keys = array_keys((fn () => $this->storage)->call($store));
 
         $this->assertCount(1, $keys);
         $this->assertStringNotContainsString('hunter2', $keys[0]);

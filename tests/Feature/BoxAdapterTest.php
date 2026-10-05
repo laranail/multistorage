@@ -6,10 +6,10 @@ namespace Simtabi\Laranail\MultiStorage\Tests\Feature;
 
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Simtabi\Laranail\MultiStorage\Enum\MultiStorageDiskEnum;
 use Simtabi\Laranail\MultiStorage\MultiStorage;
-use Simtabi\Laranail\MultiStorage\Services\Disks\BoxService;
 use Simtabi\Laranail\MultiStorage\Tests\TestCase;
+use Simtabi\Laranail\MultiStorage\Enum\MultiStorageDiskEnum;
+use Simtabi\Laranail\MultiStorage\Services\Disks\BoxService;
 
 /**
  * Box addresses items by id, so every path is resolved by walking folders. These drive the adapter
@@ -30,14 +30,6 @@ final class BoxAdapterTest extends TestCase
         parent::setUp();
 
         Http::fake(fn (Request $request) => $this->box($request));
-    }
-
-    private function disk(array $config = ['access_token' => 'dev-token']): BoxService
-    {
-        $service = (new MultiStorage(MultiStorageDiskEnum::BOX))->disk('box');
-        $this->assertInstanceOf(BoxService::class, $service);
-
-        return MultiStorage::serviceFor(MultiStorageDiskEnum::BOX, ['config' => $config]);
     }
 
     public function test_writes_into_nested_folders_it_creates(): void
@@ -104,6 +96,14 @@ final class BoxAdapterTest extends TestCase
         $this->assertSame(['box-token'], array_values(array_unique($this->tokens)));
     }
 
+    private function disk(array $config = ['access_token' => 'dev-token']): BoxService
+    {
+        $service = (new MultiStorage(MultiStorageDiskEnum::BOX))->disk('box');
+        $this->assertInstanceOf(BoxService::class, $service);
+
+        return MultiStorage::serviceFor(MultiStorageDiskEnum::BOX, ['config' => $config]);
+    }
+
     /**
      * A small in-memory Box API: folders/{id}/items, folders, files/content (upload and new
      * version), files/{id}/content, files/{id} (move, delete) and files/{id}/copy.
@@ -161,7 +161,7 @@ final class BoxAdapterTest extends TestCase
                 return Http::response(null, 204);
             }
 
-            $this->items[$m[1]]['name']   = $request['name'];
+            $this->items[$m[1]]['name'] = $request['name'];
             $this->items[$m[1]]['parent'] = $request['parent']['id'];
 
             return Http::response(['id' => $m[1]]);

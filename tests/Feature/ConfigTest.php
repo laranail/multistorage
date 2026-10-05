@@ -18,14 +18,6 @@ use Simtabi\Laranail\MultiStorage\Providers\MultiStorageServiceProvider;
  */
 final class ConfigTest extends TestCase
 {
-    private function reader(): object
-    {
-        return new class
-        {
-            use ServiceConfigTrait;
-        };
-    }
-
     public function test_it_reads_the_config_the_provider_registers(): void
     {
         $all = $this->reader()->fetchAllConfigs();
@@ -67,5 +59,13 @@ final class ConfigTest extends TestCase
     {
         $this->assertSame([], ServiceProvider::pathsToPublish(MultiStorageServiceProvider::class, 'config'));
         $this->assertContains('laranail::multistorage-config', ServiceProvider::publishableGroups());
+    }
+
+    private function reader(): object
+    {
+        return new class
+        {
+            use ServiceConfigTrait;
+        };
     }
 }

@@ -72,6 +72,14 @@ jobs:
       - name: Lint
         run: find src config -name '*.php' -print0 | xargs -0 -n1 php -l
 
+      # The family's shared Pint config, read from the vendored package-tools
+      # (no local pint.json). --test makes it a gate: it reports and fails,
+      # never rewrites. Formatting does not depend on the PHP version or the
+      # resolution, so one leg is enough.
+      - name: Check formatting
+        if: matrix.php == '8.5' && matrix.stability == 'prefer-stable'
+        run: composer pint
+
       # The suite is small -- it pins where the config is read and published --
       # but it is the first thing here that runs package code rather than
       # parsing it. Coverage of the disk services is still the gap the README's

@@ -4,15 +4,17 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\MultiStorage\Tests\Feature;
 
+use Mockery;
+use LogicException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Simtabi\Laranail\MultiStorage\MultiStorage;
+use Simtabi\Laranail\MultiStorage\Tests\TestCase;
+use Simtabi\Laranail\MultiStorage\Support\TinifyCompressor;
 use Simtabi\Laranail\MultiStorage\Contracts\ImageCompressor;
 use Simtabi\Laranail\MultiStorage\Enum\MultiStorageDiskEnum;
 use Simtabi\Laranail\MultiStorage\Exceptions\MultiStorageException;
-use Simtabi\Laranail\MultiStorage\MultiStorage;
 use Simtabi\Laranail\MultiStorage\Services\Disks\LocalStorageService;
-use Simtabi\Laranail\MultiStorage\Support\TinifyCompressor;
-use Simtabi\Laranail\MultiStorage\Tests\TestCase;
 
 /**
  * Every operation of the shared template, end to end on the host's local disk. Until 2026-10 the
@@ -28,14 +30,6 @@ final class LocalDiskOperationsTest extends TestCase
 
         Storage::fake('local');
         Storage::fake('public');
-    }
-
-    private function storage(): LocalStorageService
-    {
-        $service = (new MultiStorage(MultiStorageDiskEnum::LOCAL_DISK))->getService();
-        $this->assertInstanceOf(LocalStorageService::class, $service);
-
-        return $service;
     }
 
     public function test_upload_retrieve_update_and_delete(): void
@@ -110,7 +104,7 @@ final class LocalDiskOperationsTest extends TestCase
     public function test_copy_to_another_disk_streams_the_file(): void
     {
         $from = $this->storage()->upload('a.txt', 'payload');
-        $to   = MultiStorage::serviceFor(MultiStorageDiskEnum::LOCAL_DISK, ['config' => ['disk' => 'public']])->setFolder('mirror');
+        $to = MultiStorage::serviceFor(MultiStorageDiskEnum::LOCAL_DISK, ['config' => ['disk' => 'public']])->setFolder('mirror');
 
         $from->copyTo($to, 'a.txt');
         $this->assertSame('payload', Storage::disk('public')->get('mirror/a.txt'));
@@ -141,7 +135,7 @@ final class LocalDiskOperationsTest extends TestCase
         $hashed = $storage->saveFile('img/photo.png', 'x');
         $this->assertMatchesRegularExpression('#^img/[A-Za-z0-9]{40}\.png$#', $hashed['path']);
 
-        $first  = $storage->saveFile('img/photo.png', 'x', keepOriginalName: true);
+        $first = $storage->saveFile('img/photo.png', 'x', keepOriginalName: true);
         $second = $storage->saveFile('img/photo.png', 'y', keepOriginalName: true);
         $this->assertSame(['img/photo.png', 'img/photo-1.png'], [$first['path'], $second['path']]);
 
@@ -152,7 +146,8 @@ final class LocalDiskOperationsTest extends TestCase
 
     public function test_compression_runs_images_through_the_compressor_only(): void
     {
-        $compressor = new class implements ImageCompressor {
+        $compressor = new class implements ImageCompressor
+        {
             public int $calls = 0;
 
             public function compress(string $content): string
@@ -174,10 +169,11 @@ final class LocalDiskOperationsTest extends TestCase
 
     public function test_compression_is_off_by_default(): void
     {
-        $this->app->instance(ImageCompressor::class, new class implements ImageCompressor {
+        $this->app->instance(ImageCompressor::class, new class implements ImageCompressor
+        {
             public function compress(string $content): string
             {
-                throw new \LogicException('compressed without being asked');
+                throw new LogicException('compressed without being asked');
             }
         });
 
@@ -197,7 +193,7 @@ final class LocalDiskOperationsTest extends TestCase
     /** A host disk configured with `throw => false` reports a failed write as false, not an exception. */
     public function test_a_write_reported_as_failed_raises(): void
     {
-        $refusing = \Mockery::mock(\Illuminate\Contracts\Filesystem\Filesystem::class);
+        $refusing = Mockery::mock(\Illuminate\Contracts\Filesystem\Filesystem::class);
         $refusing->shouldReceive('put')->andReturnFalse();
         Storage::set('readonly', $refusing);
 
@@ -210,5 +206,13 @@ final class LocalDiskOperationsTest extends TestCase
     public function test_the_container_binds_tinify_with_the_configured_key(): void
     {
         $this->assertInstanceOf(TinifyCompressor::class, $this->app->make(ImageCompressor::class));
+    }
+
+    private function storage(): LocalStorageService
+    {
+        $service = (new MultiStorage(MultiStorageDiskEnum::LOCAL_DISK))->getService();
+        $this->assertInstanceOf(LocalStorageService::class, $service);
+
+        return $service;
     }
 }
