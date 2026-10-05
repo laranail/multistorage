@@ -1,14 +1,17 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Simtabi\Laranail\MultiStorage\Contracts;
 
 use Simtabi\Laranail\MultiStorage\Enum\MultiStorageDiskEnum;
 
 interface MultiStorageInterface
 {
-
     public function setFolder(string $folderName): static;
+
     public function getFolder(): ?string;
+
     public function getRootFolderName(): ?string;
 
     public function setDisk(MultiStorageDiskEnum $diskName): static;
@@ -53,8 +56,8 @@ interface MultiStorageInterface
      * Fetches file metadata including attributes and EXIF data, if applicable.
      *
      * @param string $path The file path.
+     *
      * @return array File metadata.
      */
     public function fetchFileInfo(string $path): array;
-
 }
