@@ -3,6 +3,13 @@
 Every key in `config/laranail/multistorage.php` (published from the package's `config/multistorage.php`). See the
 [Documentation index](../README.md#documentation).
 
+The package reads its configuration at `laranail.multistorage`. A config still kept under the bare
+`multistorage` key (a `config/multistorage.php` published before 2026-10) is honoured as a deprecated
+fallback: when it sets `services`, the whole bare block is used, and the first read in each process
+raises one `E_USER_DEPRECATED` naming `laranail.multistorage`. Republish with
+`php artisan vendor:publish --tag=laranail::multistorage-config` and delete the old file. The bare key
+stops being read in the next minor after 0.1.
+
 ## Keys
 
 | Key | Purpose |

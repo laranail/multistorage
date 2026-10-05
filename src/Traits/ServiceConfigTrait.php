@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\MultiStorage\Traits;
 
 use Simtabi\Laranail\MultiStorage\Enum\MultiStorageDiskEnum;
+use Simtabi\Laranail\MultiStorage\Support\MultiStorageConfig;
 
 trait ServiceConfigTrait
 {
@@ -17,10 +18,9 @@ trait ServiceConfigTrait
     {
         // The provider registers this at `laranail.multistorage`. Until 2026-10 it was read from the
         // bare `multistorage` key, so every service received an empty config. A config already kept
-        // under the bare key is still honoured (deprecated), so an existing override keeps working.
-        return config('multistorage.services') !== null
-            ? config('multistorage', [])
-            : config('laranail.multistorage', []);
+        // under the bare key is still honoured (deprecated, with one E_USER_DEPRECATED per process),
+        // so an existing override keeps working.
+        return MultiStorageConfig::all();
     }
 
     /**

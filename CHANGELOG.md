@@ -34,6 +34,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Every setting has a `LARANAIL_MULTISTORAGE_*` environment variable. `TINIFY_API_KEY`, `KABATI_FOLDER`
   and the `DO_*` names are still read as fallbacks.
 - `docs/tools/disks.md`: every disk, its endpoint, settings and package.
+- `Support\MultiStorageConfig`, the one place that knows the config key (`KEY`), its deprecated bare
+  fallback (`LEGACY_KEY`) and the once-per-process deprecation. `ServiceConfigTrait::fetchAllConfigs()`
+  delegates to it.
 
 - A `Quick start guide and usage` section in the README.
 
@@ -46,10 +49,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The config publishes under `laranail::multistorage-config`. The bare `config` tag still works
   (deprecated) -- it is shared with every package that does the same.
 - CI runs the test suite, which until now did not exist.
+- CI gates formatting: `composer pint` runs Pint with the family's shared config
+  (`vendor/laranail/package-tools/pint.json`) in `--test` mode. `laravel/pint ^1.32` is a dev
+  dependency, with `pint`, `pint-fix`, `format`, `lint` and `test` composer scripts. The tree is
+  formatted to that config, which adds `declare(strict_types=1)` to 21 source files and the config file.
 
 ### Deprecated
 
-- A config kept under the bare `multistorage` key is still honoured.
+- A config kept under the bare `multistorage` key is still honoured, and now says so: the first read
+  in each process raises one `E_USER_DEPRECATED` naming `laranail.multistorage` and the
+  `laranail::multistorage-config` publish tag (`Support\MultiStorageConfig::reportLegacyKey()`). The
+  fallback was silent until now. `MultiStorageConfig::LEGACY_KEY` is itself `@deprecated`.
 - The bare `config` publish tag.
 
 ### Removed
