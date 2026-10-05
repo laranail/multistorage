@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\MultiStorage\Support;
 
+use Exception;
+use Throwable;
 use Simtabi\Laranail\MultiStorage\Contracts\ImageCompressor;
 use Simtabi\Laranail\MultiStorage\Exceptions\MultiStorageException;
-use Throwable;
 
 /**
  * Compresses through the TinyPNG API. The key is laranail.multistorage.tinify_key.
@@ -26,7 +27,7 @@ final readonly class TinifyCompressor implements ImageCompressor
 
             return \Tinify\fromBuffer($content)->toBuffer();
         } catch (Throwable $e) {
-            throw new MultiStorageException('TinyPNG could not compress the image: ' . $e->getMessage(), 0, $e instanceof \Exception ? $e : null);
+            throw new MultiStorageException('TinyPNG could not compress the image: ' . $e->getMessage(), 0, $e instanceof Exception ? $e : null);
         }
     }
 }
