@@ -42,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `illuminate/contracts`, `illuminate/filesystem` are now declared in `require` at `^13.0`. `src/` imports them, and they were only arriving transitively.
 - The service provider registers through `laranail/package-tools`, like the rest of the laranail
   family. The config still merges under `laranail.multistorage` and publishes to
   `config/laranail/multistorage.php`; the package's own file is now `config/multistorage.php`.
