@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Simtabi\Laranail\MultiStorage\Services\Disks;
 
 use Simtabi\Laranail\MultiStorage\Enum\MultiStorageDiskEnum;
@@ -17,7 +19,7 @@ class StorjService extends S3CompatibleService
 
     protected function endpointFor(string $region): ?string
     {
-        return "https://gateway.storjshare.io";
+        return 'https://gateway.storjshare.io';
     }
 
     protected function defaultRegion(): string

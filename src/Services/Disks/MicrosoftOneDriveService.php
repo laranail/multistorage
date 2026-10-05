@@ -1,13 +1,15 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Simtabi\Laranail\MultiStorage\Services\Disks;
 
-use Illuminate\Contracts\Filesystem\Filesystem;
-use Justus\FlysystemOneDrive\OneDriveAdapter;
 use Microsoft\Graph\Graph;
+use Justus\FlysystemOneDrive\OneDriveAdapter;
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Simtabi\Laranail\MultiStorage\Enum\MultiStorageDiskEnum;
-use Simtabi\Laranail\MultiStorage\Services\MultiStorageServiceTemplate;
 use Simtabi\Laranail\MultiStorage\Support\Auth\OAuthTokenFetcher;
+use Simtabi\Laranail\MultiStorage\Services\MultiStorageServiceTemplate;
 
 /**
  * Microsoft OneDrive and SharePoint document libraries, through Microsoft Graph
@@ -30,7 +32,7 @@ class MicrosoftOneDriveService extends MultiStorageServiceTemplate
         $this->requireClass(OneDriveAdapter::class, 'justus/flysystem-onedrive');
         $this->requireSettings(['drive']);
 
-        $graph = new Graph();
+        $graph = new Graph;
         $graph->setAccessToken($this->accessToken());
 
         return $this->wrap(new OneDriveAdapter($graph, (string) $this->setting('drive'), [

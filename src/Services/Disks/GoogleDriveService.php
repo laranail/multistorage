@@ -1,9 +1,11 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Simtabi\Laranail\MultiStorage\Services\Disks;
 
-use Illuminate\Contracts\Filesystem\Filesystem;
 use Masbug\Flysystem\GoogleDriveAdapter;
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Simtabi\Laranail\MultiStorage\Enum\MultiStorageDiskEnum;
 use Simtabi\Laranail\MultiStorage\Services\MultiStorageServiceTemplate;
 
@@ -24,7 +26,7 @@ class GoogleDriveService extends MultiStorageServiceTemplate
         $this->requireClass(GoogleDriveAdapter::class, 'masbug/flysystem-google-drive-ext');
         $this->requireSettings(['client_id', 'client_secret', 'refresh_token']);
 
-        $client = new \Google\Client();
+        $client = new \Google\Client;
         $client->setClientId((string) $this->setting('client_id'));
         $client->setClientSecret((string) $this->setting('client_secret'));
         $client->refreshToken((string) $this->setting('refresh_token'));
