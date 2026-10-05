@@ -1,15 +1,17 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Simtabi\Laranail\MultiStorage\Services\Disks;
 
+use Spatie\Dropbox\Client;
+use Spatie\FlysystemDropbox\DropboxAdapter;
+use Spatie\Dropbox\RefreshableTokenProvider;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Simtabi\Laranail\MultiStorage\Enum\MultiStorageDiskEnum;
-use Simtabi\Laranail\MultiStorage\Services\MultiStorageServiceTemplate;
 use Simtabi\Laranail\MultiStorage\Support\Auth\OAuthTokenFetcher;
+use Simtabi\Laranail\MultiStorage\Services\MultiStorageServiceTemplate;
 use Simtabi\Laranail\MultiStorage\Support\Dropbox\DropboxTokenProvider;
-use Spatie\Dropbox\Client;
-use Spatie\Dropbox\RefreshableTokenProvider;
-use Spatie\FlysystemDropbox\DropboxAdapter;
 
 /**
  * Dropbox (spatie/flysystem-dropbox). Configure app_key, app_secret and refresh_token: access tokens

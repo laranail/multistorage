@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\MultiStorage\Support\Dropbox;
 
 use GuzzleHttp\Exception\ClientException;
-use Simtabi\Laranail\MultiStorage\Support\Auth\OAuthTokenFetcher;
 use Spatie\Dropbox\RefreshableTokenProvider;
+use Simtabi\Laranail\MultiStorage\Support\Auth\OAuthTokenFetcher;
 
 /**
  * Dropbox access tokens last four hours. This trades the app key, secret and a refresh token for a

@@ -1,45 +1,47 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Simtabi\Laranail\MultiStorage;
 
-use Simtabi\Laranail\MultiStorage\Contracts\MultiStorageInterface;
 use Simtabi\Laranail\MultiStorage\Enum\MultiStorageDiskEnum;
-use Simtabi\Laranail\MultiStorage\Exceptions\MultiStorageException;
-use Simtabi\Laranail\MultiStorage\Services\Disks\AmazonS3Service;
-use Simtabi\Laranail\MultiStorage\Services\Disks\AzureBlobService;
-use Simtabi\Laranail\MultiStorage\Services\Disks\BackblazeB2Service;
 use Simtabi\Laranail\MultiStorage\Services\Disks\BoxService;
-use Simtabi\Laranail\MultiStorage\Services\Disks\BunnyService;
-use Simtabi\Laranail\MultiStorage\Services\Disks\FlareR2Service;
-use Simtabi\Laranail\MultiStorage\Services\Disks\ContaboService;
-use Simtabi\Laranail\MultiStorage\Services\Disks\DigitalOceanSpacesService;
-use Simtabi\Laranail\MultiStorage\Services\Disks\DropboxService;
 use Simtabi\Laranail\MultiStorage\Services\Disks\FtpService;
-use Simtabi\Laranail\MultiStorage\Services\Disks\GoogleCloudStorageService;
-use Simtabi\Laranail\MultiStorage\Services\Disks\GoogleDriveService;
-use Simtabi\Laranail\MultiStorage\Services\Disks\HetznerService;
-use Simtabi\Laranail\MultiStorage\Services\Disks\IDriveE2Service;
-use Simtabi\Laranail\MultiStorage\Services\Disks\LinodeService;
-use Simtabi\Laranail\MultiStorage\Services\Disks\LocalStorageService;
-use Simtabi\Laranail\MultiStorage\Services\Disks\MicrosoftOneDriveService;
-use Simtabi\Laranail\MultiStorage\Services\Disks\MinioService;
-use Simtabi\Laranail\MultiStorage\Services\Disks\OvhcloudService;
-use Simtabi\Laranail\MultiStorage\Services\Disks\S3CompatibleCustomService;
-use Simtabi\Laranail\MultiStorage\Services\Disks\ScalewayService;
+use Simtabi\Laranail\MultiStorage\Traits\ServiceConfigTrait;
 use Simtabi\Laranail\MultiStorage\Services\Disks\SftpService;
+use Simtabi\Laranail\MultiStorage\Services\Disks\BunnyService;
+use Simtabi\Laranail\MultiStorage\Services\Disks\MinioService;
 use Simtabi\Laranail\MultiStorage\Services\Disks\StorjService;
 use Simtabi\Laranail\MultiStorage\Services\Disks\VultrService;
+use Simtabi\Laranail\MultiStorage\Services\Disks\LinodeService;
 use Simtabi\Laranail\MultiStorage\Services\Disks\WasabiService;
+use Simtabi\Laranail\MultiStorage\Services\Disks\ContaboService;
+use Simtabi\Laranail\MultiStorage\Services\Disks\DropboxService;
+use Simtabi\Laranail\MultiStorage\Services\Disks\FlareR2Service;
+use Simtabi\Laranail\MultiStorage\Services\Disks\HetznerService;
+use Simtabi\Laranail\MultiStorage\Services\Disks\AmazonS3Service;
+use Simtabi\Laranail\MultiStorage\Services\Disks\IDriveE2Service;
+use Simtabi\Laranail\MultiStorage\Services\Disks\OvhcloudService;
+use Simtabi\Laranail\MultiStorage\Services\Disks\ScalewayService;
+use Simtabi\Laranail\MultiStorage\Contracts\MultiStorageInterface;
+use Simtabi\Laranail\MultiStorage\Services\Disks\AzureBlobService;
+use Simtabi\Laranail\MultiStorage\Exceptions\MultiStorageException;
+use Simtabi\Laranail\MultiStorage\Services\Disks\BackblazeB2Service;
+use Simtabi\Laranail\MultiStorage\Services\Disks\GoogleDriveService;
+use Simtabi\Laranail\MultiStorage\Services\Disks\LocalStorageService;
 use Simtabi\Laranail\MultiStorage\Services\MultiStorageServiceTemplate;
-use Simtabi\Laranail\MultiStorage\Traits\ServiceConfigTrait;
+use Simtabi\Laranail\MultiStorage\Services\Disks\MicrosoftOneDriveService;
+use Simtabi\Laranail\MultiStorage\Services\Disks\DigitalOceanSpacesService;
+use Simtabi\Laranail\MultiStorage\Services\Disks\GoogleCloudStorageService;
+use Simtabi\Laranail\MultiStorage\Services\Disks\S3CompatibleCustomService;
 
 class MultiStorage
 {
-
     use ServiceConfigTrait;
 
-    private MultiStorageInterface $storageService;
     protected MultiStorageDiskEnum $diskName;
+
+    private MultiStorageInterface $storageService;
 
     /**
      * @param MultiStorageDiskEnum|null $diskName null uses laranail.multistorage.services.default
@@ -50,7 +52,7 @@ class MultiStorage
     {
         $diskName ??= $this->defaultDisk();
 
-        $this->diskName       = $diskName;
+        $this->diskName = $diskName;
         $this->storageService = self::serviceFor($diskName, $this->fetchServiceConfig($diskName));
     }
 
@@ -115,9 +117,6 @@ class MultiStorage
         return self::serviceFor($disk, $this->fetchServiceConfig($disk));
     }
 
-    /**
-     * @return MultiStorageInterface
-     */
     public function getService(): MultiStorageInterface
     {
         return $this->storageService;
@@ -136,5 +135,4 @@ class MultiStorage
 
         return MultiStorageDiskEnum::tryFrom((string) $default) ?? throw MultiStorageException::unsupportedDisk((string) $default);
     }
-
 }

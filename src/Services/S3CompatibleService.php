@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\MultiStorage\Services;
 
-use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Storage;
 use League\Flysystem\AwsS3V3\AwsS3V3Adapter;
+use Illuminate\Contracts\Filesystem\Filesystem;
 
 /**
  * One implementation for every store that speaks the S3 API.
@@ -22,6 +22,32 @@ use League\Flysystem\AwsS3V3\AwsS3V3Adapter;
  */
 abstract class S3CompatibleService extends MultiStorageServiceTemplate
 {
+    /**
+     * The disk configuration handed to Laravel's s3 driver.
+     */
+    public function diskConfig(): array
+    {
+        $this->requireSettings($this->requiredSettings());
+
+        $region = (string) $this->setting('region', $this->defaultRegion());
+
+        return array_filter([
+            'driver'                  => 's3',
+            'key'                     => $this->setting('key'),
+            'secret'                  => $this->setting('secret'),
+            'token'                   => $this->setting('token'),
+            'region'                  => $region,
+            'bucket'                  => $this->setting('bucket'),
+            'endpoint'                => $this->setting('endpoint', $this->endpointFor($region)),
+            'url'                     => $this->setting('url', $this->setting('cdn_endpoint')),
+            'root'                    => $this->setting('root'),
+            'visibility'              => $this->setting('visibility'),
+            'use_path_style_endpoint' => filter_var($this->setting('use_path_style_endpoint', $this->defaultPathStyle()), FILTER_VALIDATE_BOOL),
+            'retain_visibility'       => filter_var($this->setting('retain_visibility', $this->defaultRetainVisibility()), FILTER_VALIDATE_BOOL),
+            'throw'                   => true,
+        ], static fn (mixed $value): bool => $value !== null) + (array) $this->setting('options', []);
+    }
+
     /** The endpoint for a region, or null for AWS's own resolution. */
     protected function endpointFor(string $region): ?string
     {
@@ -58,32 +84,6 @@ abstract class S3CompatibleService extends MultiStorageServiceTemplate
     protected function requiredSettings(): array
     {
         return ['key', 'secret', 'bucket'];
-    }
-
-    /**
-     * The disk configuration handed to Laravel's s3 driver.
-     */
-    public function diskConfig(): array
-    {
-        $this->requireSettings($this->requiredSettings());
-
-        $region = (string) $this->setting('region', $this->defaultRegion());
-
-        return array_filter([
-            'driver'                  => 's3',
-            'key'                     => $this->setting('key'),
-            'secret'                  => $this->setting('secret'),
-            'token'                   => $this->setting('token'),
-            'region'                  => $region,
-            'bucket'                  => $this->setting('bucket'),
-            'endpoint'                => $this->setting('endpoint', $this->endpointFor($region)),
-            'url'                     => $this->setting('url', $this->setting('cdn_endpoint')),
-            'root'                    => $this->setting('root'),
-            'visibility'              => $this->setting('visibility'),
-            'use_path_style_endpoint' => filter_var($this->setting('use_path_style_endpoint', $this->defaultPathStyle()), FILTER_VALIDATE_BOOL),
-            'retain_visibility'       => filter_var($this->setting('retain_visibility', $this->defaultRetainVisibility()), FILTER_VALIDATE_BOOL),
-            'throw'                   => true,
-        ], static fn (mixed $value): bool => $value !== null) + (array) $this->setting('options', []);
     }
 
     protected function buildFilesystem(): Filesystem

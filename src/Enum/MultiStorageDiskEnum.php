@@ -1,59 +1,60 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Simtabi\Laranail\MultiStorage\Enum;
 
 enum MultiStorageDiskEnum: string
 {
+    case LOCAL_DISK = 'local';
 
-    case LOCAL_DISK          = 'local';
+    case CLOUDFLARE_R2 = 'cloudflare_r2';
 
-    case CLOUDFLARE_R2       = 'cloudflare_r2';
+    case CONTABO = 'contabo';
 
-    case CONTABO             = 'contabo';
+    case BACKBLAZE_B2 = 'backblaze_b2';
 
-    case BACKBLAZE_B2        = 'backblaze_b2';
+    case IDRIVE_E2 = 'idrive_e2';
 
-    case IDRIVE_E2           = 'idrive_e2';
+    case STORJ = 'storj';
 
-    case STORJ               = 'storj';
+    case WASABI = 'wasabi';
 
-    case WASABI              = 'wasabi';
+    case AMAZON_S3 = 'amazon_s3';
 
-    case AMAZON_S3           = 'amazon_s3';
+    case GOOGLE_DRIVE = 'google_drive';
 
-    case GOOGLE_DRIVE        = 'google_drive';
+    case BOX = 'box';
 
-    case BOX                 = 'box';
+    case MICROSOFT_ONEDRIVE = 'onedrive';
 
-    case MICROSOFT_ONEDRIVE  = 'onedrive';
+    case DROPBOX = 'dropbox';
 
-    case DROPBOX             = 'dropbox';
-
-    case BUNNY               = 'bunny';
+    case BUNNY = 'bunny';
 
     case DIGITALOCEAN_SPACES = 'digitalocean_spaces';
 
-    case MINIO               = 'minio';
+    case MINIO = 'minio';
 
-    case HETZNER             = 'hetzner';
+    case HETZNER = 'hetzner';
 
-    case LINODE              = 'linode';
+    case LINODE = 'linode';
 
-    case SCALEWAY            = 'scaleway';
+    case SCALEWAY = 'scaleway';
 
-    case VULTR               = 'vultr';
+    case VULTR = 'vultr';
 
-    case OVHCLOUD            = 'ovhcloud';
+    case OVHCLOUD = 'ovhcloud';
 
-    case S3_COMPATIBLE       = 's3_compatible';
+    case S3_COMPATIBLE = 's3_compatible';
 
     case GOOGLE_CLOUD_STORAGE = 'google_cloud_storage';
 
-    case AZURE_BLOB          = 'azure_blob';
+    case AZURE_BLOB = 'azure_blob';
 
-    case FTP                 = 'ftp';
+    case FTP = 'ftp';
 
-    case SFTP                = 'sftp';
+    case SFTP = 'sftp';
 
     /** The provider's display name. */
     public function label(): string
@@ -87,8 +88,5 @@ enum MultiStorageDiskEnum: string
         };
     }
 
-    public function test()
-    {
-
-    }
+    public function test() {}
 }

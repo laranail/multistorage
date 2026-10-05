@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\MultiStorage\Support\Auth;
 
-use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Http\Client\Factory;
+use Illuminate\Contracts\Cache\Repository;
 use Simtabi\Laranail\MultiStorage\Exceptions\MultiStorageException;
 
 /**

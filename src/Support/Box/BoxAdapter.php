@@ -5,24 +5,25 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\MultiStorage\Support\Box;
 
 use Closure;
-use Illuminate\Http\Client\Factory;
-use Illuminate\Http\Client\PendingRequest;
-use Illuminate\Http\Client\Response;
+use Throwable;
+use RuntimeException;
 use League\Flysystem\Config;
-use League\Flysystem\DirectoryAttributes;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\Response;
 use League\Flysystem\FileAttributes;
-use League\Flysystem\FilesystemAdapter;
 use League\Flysystem\UnableToCopyFile;
-use League\Flysystem\UnableToCreateDirectory;
-use League\Flysystem\UnableToDeleteDirectory;
-use League\Flysystem\UnableToDeleteFile;
 use League\Flysystem\UnableToMoveFile;
 use League\Flysystem\UnableToReadFile;
-use League\Flysystem\UnableToRetrieveMetadata;
-use League\Flysystem\UnableToSetVisibility;
+use League\Flysystem\FilesystemAdapter;
 use League\Flysystem\UnableToWriteFile;
+use League\Flysystem\UnableToDeleteFile;
+use League\Flysystem\DirectoryAttributes;
+use Illuminate\Http\Client\PendingRequest;
+use League\Flysystem\UnableToSetVisibility;
+use League\Flysystem\UnableToCreateDirectory;
+use League\Flysystem\UnableToDeleteDirectory;
+use League\Flysystem\UnableToRetrieveMetadata;
 use League\MimeTypeDetection\ExtensionMimeTypeDetector;
-use RuntimeException;
 
 /**
  * A Flysystem adapter over the Box Content API.
@@ -54,7 +55,7 @@ final class BoxAdapter implements FilesystemAdapter
         private readonly Factory $http,
         private readonly Closure $token,
         private readonly string $rootFolderId = '0',
-        private readonly ExtensionMimeTypeDetector $mimeTypes = new ExtensionMimeTypeDetector(),
+        private readonly ExtensionMimeTypeDetector $mimeTypes = new ExtensionMimeTypeDetector,
     ) {}
 
     public function fileExists(string $path): bool
@@ -70,7 +71,7 @@ final class BoxAdapter implements FilesystemAdapter
     public function write(string $path, string $contents, Config $config): void
     {
         $existing = $this->find($path);
-        $name     = basename($path);
+        $name = basename($path);
 
         try {
             $parent = $this->ensureFolder(dirname($path));
@@ -197,7 +198,7 @@ final class BoxAdapter implements FilesystemAdapter
     public function listContents(string $path, bool $deep): iterable
     {
         $base = trim($path, '/');
-        $id   = $base === '' ? $this->rootFolderId : $this->idOf($base, 'folder');
+        $id = $base === '' ? $this->rootFolderId : $this->idOf($base, 'folder');
 
         if ($id === null) {
             return;
@@ -275,7 +276,7 @@ final class BoxAdapter implements FilesystemAdapter
         }
 
         $folder = $this->rootFolderId;
-        $item   = null;
+        $item = null;
 
         foreach ($segments as $i => $segment) {
             $item = null;
@@ -353,7 +354,7 @@ final class BoxAdapter implements FilesystemAdapter
         }
 
         $entries = [];
-        $offset  = 0;
+        $offset = 0;
 
         do {
             $response = $this->request()->get(self::API . "/folders/{$folderId}/items", [
@@ -370,7 +371,7 @@ final class BoxAdapter implements FilesystemAdapter
                 throw new RuntimeException("could not list folder [{$folderId}]: " . $this->reason($response));
             }
 
-            $page    = (array) $response->json('entries', []);
+            $page = (array) $response->json('entries', []);
             $entries = [...$entries, ...$page];
             $offset += count($page);
         } while ($page !== [] && $offset < (int) $response->json('total_count', 0));
@@ -379,7 +380,7 @@ final class BoxAdapter implements FilesystemAdapter
     }
 
     /**
-     * @param Closure(string): \Throwable $failure
+     * @param Closure(string): Throwable $failure
      */
     private function failUnless(Response $response, Closure $failure): void
     {

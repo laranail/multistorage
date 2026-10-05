@@ -1,13 +1,15 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Simtabi\Laranail\MultiStorage\Services\Disks;
 
-use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Http\Client\Factory;
-use Simtabi\Laranail\MultiStorage\Enum\MultiStorageDiskEnum;
-use Simtabi\Laranail\MultiStorage\Services\MultiStorageServiceTemplate;
-use Simtabi\Laranail\MultiStorage\Support\Auth\OAuthTokenFetcher;
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Simtabi\Laranail\MultiStorage\Support\Box\BoxAdapter;
+use Simtabi\Laranail\MultiStorage\Enum\MultiStorageDiskEnum;
+use Simtabi\Laranail\MultiStorage\Support\Auth\OAuthTokenFetcher;
+use Simtabi\Laranail\MultiStorage\Services\MultiStorageServiceTemplate;
 
 /**
  * Box, through the package's own BoxAdapter (no extra dependency). Configure client_id and

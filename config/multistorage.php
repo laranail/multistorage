@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Simtabi\Laranail\MultiStorage\Enum\MultiStorageDiskEnum;
 
 // Every disk reads LARANAIL_MULTISTORAGE_* environment variables. TINIFY_API_KEY, KABATI_FOLDER and

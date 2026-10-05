@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Simtabi\Laranail\MultiStorage\Helpers;
 
 class FileSecurityUtility
@@ -8,6 +10,7 @@ class FileSecurityUtility
      * Validate and sanitize the file path and name.
      *
      * @param string $filePath The original file path.
+     *
      * @return string The sanitized file path.
      */
     public static function sanitizeFilePath(string $filePath): string
@@ -27,6 +30,7 @@ class FileSecurityUtility
      *
      * @param string $mimeType The MIME type of the file.
      * @param array $allowedMimeTypes List of allowed MIME types.
+     *
      * @return bool True if the MIME type is allowed, false otherwise.
      */
     public static function validateMimeType(string $mimeType, array $allowedMimeTypes = []): bool
@@ -49,16 +53,16 @@ class FileSecurityUtility
      *
      * @param int $fileSize The size of the file in bytes.
      * @param int|null $maxFileSize The maximum file size allowed in bytes. If null, no limit is enforced.
+     *
      * @return bool True if the file size is within the allowed limit, false otherwise.
      */
     public static function validateFileSize(int $fileSize, ?int $maxFileSize = null): bool
     {
         // If no maximum file size is specified, assume the file size is valid
-        if (null === $maxFileSize) {
+        if ($maxFileSize === null) {
             return true;
         }
 
         return $fileSize <= $maxFileSize;
     }
-
 }

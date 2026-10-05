@@ -1,19 +1,23 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Simtabi\Laranail\MultiStorage\Services;
 
-use DateTimeInterface;
-use Illuminate\Contracts\Filesystem\Filesystem;
-use Illuminate\Filesystem\FilesystemAdapter as LaravelFilesystemAdapter;
-use League\Flysystem\Filesystem as Flysystem;
-use League\Flysystem\FilesystemAdapter;
-use SplFileInfo;
-use Simtabi\Laranail\MultiStorage\Contracts\ImageCompressor;
-use Simtabi\Laranail\MultiStorage\Contracts\MultiStorageInterface;
-use Simtabi\Laranail\MultiStorage\Enum\MultiStorageDiskEnum;
-use Simtabi\Laranail\MultiStorage\Exceptions\MultiStorageException;
-use Simtabi\Laranail\MultiStorage\Traits\ServiceConfigTrait;
+use finfo;
+use Exception;
 use Throwable;
+use SplFileInfo;
+use DateTimeInterface;
+use League\Flysystem\FilesystemAdapter;
+use League\Flysystem\Filesystem as Flysystem;
+use Illuminate\Contracts\Filesystem\Filesystem;
+use Simtabi\Laranail\MultiStorage\Contracts\ImageCompressor;
+use Simtabi\Laranail\MultiStorage\Enum\MultiStorageDiskEnum;
+use Simtabi\Laranail\MultiStorage\Traits\ServiceConfigTrait;
+use Simtabi\Laranail\MultiStorage\Contracts\MultiStorageInterface;
+use Simtabi\Laranail\MultiStorage\Exceptions\MultiStorageException;
+use Illuminate\Filesystem\FilesystemAdapter as LaravelFilesystemAdapter;
 
 /**
  * Every operation, implemented once, against the filesystem a disk builds.
@@ -29,14 +33,19 @@ abstract class MultiStorageServiceTemplate implements MultiStorageInterface
     private const array COMPRESSIBLE = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
 
     protected string $diskName;
-    protected ?string $rootFolderName = null;
-    protected array  $config;
 
-    protected object|null $client;
+    protected ?string $rootFolderName = null;
+
+    protected array $config;
+
+    protected ?object $client;
+
     protected string $bucket;
 
     protected ?Filesystem $filesystem = null;
+
     protected bool $compress = false;
+
     protected ?ImageCompressor $compressor = null;
 
     public function __construct(array $config, ?MultiStorageDiskEnum $diskName = null)
@@ -46,16 +55,6 @@ abstract class MultiStorageServiceTemplate implements MultiStorageInterface
         if ($diskName) {
             $this->setDisk(diskName: $diskName);
         }
-    }
-
-    /**
-     * Build the Laravel filesystem this disk reads and writes through.
-     *
-     * @throws MultiStorageException
-     */
-    protected function buildFilesystem(): Filesystem
-    {
-        throw MultiStorageException::unsupportedDisk($this->diskName ?? static::class);
     }
 
     /**
@@ -94,6 +93,7 @@ abstract class MultiStorageServiceTemplate implements MultiStorageInterface
     public function setDisk(MultiStorageDiskEnum $diskName): static
     {
         $this->diskName = $diskName->value;
+
         return $this;
     }
 
@@ -147,7 +147,7 @@ abstract class MultiStorageServiceTemplate implements MultiStorageInterface
         } catch (MultiStorageException $e) {
             throw $e;
         } catch (Throwable $e) {
-            throw new MultiStorageException("Could not write [{$target}] to the [{$this->diskName}] disk: {$e->getMessage()}", 0, $e instanceof \Exception ? $e : null);
+            throw new MultiStorageException("Could not write [{$target}] to the [{$this->diskName}] disk: {$e->getMessage()}", 0, $e instanceof Exception ? $e : null);
         } finally {
             if (is_resource($opened)) {
                 fclose($opened);
@@ -264,7 +264,7 @@ abstract class MultiStorageServiceTemplate implements MultiStorageInterface
     public function fetchFileInfo(string $path): array
     {
         $target = $this->path($path);
-        $disk   = $this->filesystem();
+        $disk = $this->filesystem();
 
         if (! $disk->exists($target)) {
             return [];
@@ -289,11 +289,22 @@ abstract class MultiStorageServiceTemplate implements MultiStorageInterface
      * Checks if a given path is a remote URL or a local path.
      *
      * @param string $path The path to check.
+     *
      * @return bool True if the path is remote, false if it's local.
      */
     public function isPathRemote(string $path): bool
     {
         return filter_var($path, FILTER_VALIDATE_URL) !== false;
+    }
+
+    /**
+     * Build the Laravel filesystem this disk reads and writes through.
+     *
+     * @throws MultiStorageException
+     */
+    protected function buildFilesystem(): Filesystem
+    {
+        throw MultiStorageException::unsupportedDisk($this->diskName ?? static::class);
     }
 
     /**
@@ -347,7 +358,7 @@ abstract class MultiStorageServiceTemplate implements MultiStorageInterface
 
     private function compressed(string $content): string
     {
-        $mime = (new \finfo(FILEINFO_MIME_TYPE))->buffer($content) ?: '';
+        $mime = (new finfo(FILEINFO_MIME_TYPE))->buffer($content) ?: '';
 
         if (! in_array($mime, self::COMPRESSIBLE, true)) {
             return $content;

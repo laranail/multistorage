@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Simtabi\Laranail\MultiStorage\Exceptions;
 
 use Exception;
@@ -11,12 +13,25 @@ class MultiStorageException extends Exception
      *
      * @param string $message The Exception message to throw.
      * @param int $code The Exception code.
-     * @param \Exception|null $previous The previous exception used for the exception chaining.
+     * @param Exception|null $previous The previous exception used for the exception chaining.
      */
-    public function __construct($message = "", $code = 0, ?Exception $previous = null)
+    public function __construct($message = '', $code = 0, ?Exception $previous = null)
     {
         // You can implement any custom logic here, if needed
         parent::__construct($message, $code, $previous);
+    }
+
+    /**
+     * Custom string representation of the exception.
+     *
+     * Here, you can customize how the exception is converted to a string, potentially including additional
+     * information such as timestamps, user IDs, etc., for better debugging.
+     *
+     * @return string
+     */
+    public function __toString()
+    {
+        return __CLASS__ . ": [{$this->code}]: {$this->message}\n";
     }
 
     /**
@@ -53,19 +68,6 @@ class MultiStorageException extends Exception
     public static function authenticationFailed(string $disk, string $reason): self
     {
         return new self("The [{$disk}] disk could not obtain an access token: {$reason}");
-    }
-
-    /**
-     * Custom string representation of the exception.
-     *
-     * Here, you can customize how the exception is converted to a string, potentially including additional
-     * information such as timestamps, user IDs, etc., for better debugging.
-     *
-     * @return string
-     */
-    public function __toString()
-    {
-        return __CLASS__ . ": [{$this->code}]: {$this->message}\n";
     }
 
     /**
