@@ -9,6 +9,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Simtabi\Laranail\MultiStorage\MultiStorage;
 use Simtabi\Laranail\MultiStorage\Tests\TestCase;
+use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 use Simtabi\Laranail\MultiStorage\Enum\MultiStorageDiskEnum;
 use Simtabi\Laranail\MultiStorage\Services\Disks\WasabiService;
 use Simtabi\Laranail\MultiStorage\Contracts\MultiStorageInterface;
@@ -158,7 +159,7 @@ final class DiskRegistryTest extends TestCase
      */
     private static function fixtures(): array
     {
-        $s3 = ['key' => 'AKIDEXAMPLE', 'secret' => 'secret', 'bucket' => 'acme'];
+        $s3 = ['key' => 'AKIDEXAMPLE', 'secret' => TestCredentials::secret('storage'), 'bucket' => 'acme'];
 
         return [
             'local'                => [],
@@ -179,11 +180,11 @@ final class DiskRegistryTest extends TestCase
             's3_compatible'        => $s3 + ['endpoint' => 'https://objects.example.test'],
             'google_cloud_storage' => ['bucket' => 'acme', 'project_id' => 'acme', 'key_file' => self::serviceAccount()],
             'azure_blob'           => ['connection_string' => 'DefaultEndpointsProtocol=https;AccountName=acme;AccountKey=c2VjcmV0;EndpointSuffix=core.windows.net', 'container' => 'files'],
-            'google_drive'         => ['client_id' => 'id', 'client_secret' => 'secret', 'refresh_token' => 'refresh'],
-            'box'                  => ['access_token' => 'developer-token'],
-            'onedrive'             => ['access_token' => 'token', 'drive' => 'b!drive-id'],
-            'dropbox'              => ['access_token' => 'token'],
-            'bunny'                => ['storage_zone' => 'acme', 'api_key' => 'password'],
+            'google_drive'         => ['client_id' => 'id', 'client_secret' => TestCredentials::secret('drive'), 'refresh_token' => TestCredentials::secret('refresh')],
+            'box'                  => ['access_token' => TestCredentials::secret('developer')],
+            'onedrive'             => ['access_token' => TestCredentials::secret('onedrive'), 'drive' => 'b!drive-id'],
+            'dropbox'              => ['access_token' => TestCredentials::secret('dropbox')],
+            'bunny'                => ['storage_zone' => 'acme', 'api_key' => TestCredentials::secret('bunny')],
             'ftp'                  => ['host' => 'ftp.example.test', 'username' => 'u', 'password' => 'p'],
             'sftp'                 => ['host' => 'sftp.example.test', 'username' => 'u', 'password' => 'p'],
         ];

@@ -13,6 +13,7 @@ use Aws\S3\Exception\S3Exception;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Simtabi\Laranail\MultiStorage\MultiStorage;
 use Simtabi\Laranail\MultiStorage\Tests\TestCase;
+use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 use Simtabi\Laranail\MultiStorage\Enum\MultiStorageDiskEnum;
 use Simtabi\Laranail\MultiStorage\Services\S3CompatibleService;
 
@@ -23,8 +24,6 @@ use Simtabi\Laranail\MultiStorage\Services\S3CompatibleService;
  */
 final class S3CompatibleTest extends TestCase
 {
-    private const array CREDENTIALS = ['key' => 'AKIDEXAMPLE', 'secret' => 'secret', 'bucket' => 'acme'];
-
     /**
      * disk, extra settings, expected endpoint (null = AWS's own), region, path-style.
      *
@@ -65,7 +64,7 @@ final class S3CompatibleTest extends TestCase
     #[DataProvider('providers')]
     public function test_the_client_targets_the_providers_endpoint(MultiStorageDiskEnum $disk, array $extra, ?string $endpoint, string $region, bool $pathStyle): void
     {
-        $service = MultiStorage::serviceFor($disk, ['config' => self::CREDENTIALS + $extra]);
+        $service = MultiStorage::serviceFor($disk, ['config' => self::credentials() + $extra]);
         $client = $service->filesystem()->getClient();
 
         $this->assertSame($region, $client->getRegion());
@@ -80,7 +79,7 @@ final class S3CompatibleTest extends TestCase
 
     public function test_a_configured_endpoint_and_path_style_win_over_the_defaults(): void
     {
-        $config = MultiStorage::serviceFor(MultiStorageDiskEnum::WASABI, ['config' => self::CREDENTIALS + [
+        $config = MultiStorage::serviceFor(MultiStorageDiskEnum::WASABI, ['config' => self::credentials() + [
             'endpoint'                => 'https://s3.private.example.test',
             'use_path_style_endpoint' => 'true',
         ]])->diskConfig();
@@ -101,7 +100,7 @@ final class S3CompatibleTest extends TestCase
                 continue;
             }
 
-            $config = MultiStorage::serviceFor($disk, ['config' => self::CREDENTIALS + ['endpoint' => 'https://e.test', 'account_id' => 'a']])->diskConfig();
+            $config = MultiStorage::serviceFor($disk, ['config' => self::credentials() + ['endpoint' => 'https://e.test', 'account_id' => 'a']])->diskConfig();
 
             $this->assertSame($disk === MultiStorageDiskEnum::AMAZON_S3, $config['retain_visibility'], $disk->value);
         }
@@ -132,7 +131,7 @@ final class S3CompatibleTest extends TestCase
         $record('CopyObject', new Result([]));
         $record('DeleteObject', new Result([]));
 
-        $service = MultiStorage::serviceFor(MultiStorageDiskEnum::HETZNER, ['config' => self::CREDENTIALS + [
+        $service = MultiStorage::serviceFor(MultiStorageDiskEnum::HETZNER, ['config' => self::credentials() + [
             'options' => ['handler' => $mock],
         ]])->setFolder('uploads');
 
@@ -159,7 +158,7 @@ final class S3CompatibleTest extends TestCase
         $mock = new MockHandler;
         $mock->append(static fn (CommandInterface $c) => throw new S3Exception('Access Denied', $c));
 
-        $service = MultiStorage::serviceFor(MultiStorageDiskEnum::AMAZON_S3, ['config' => self::CREDENTIALS + [
+        $service = MultiStorage::serviceFor(MultiStorageDiskEnum::AMAZON_S3, ['config' => self::credentials() + [
             'options' => ['handler' => $mock],
         ]]);
 
@@ -167,5 +166,13 @@ final class S3CompatibleTest extends TestCase
         $this->expectExceptionMessage('Could not write [a.txt] to the [amazon_s3] disk');
 
         $service->upload('a.txt', 'x');
+    }
+
+    /**
+     * @return array{key: string, secret: string, bucket: string}
+     */
+    private static function credentials(): array
+    {
+        return ['key' => 'AKIDEXAMPLE', 'secret' => TestCredentials::secret('storage'), 'bucket' => 'acme'];
     }
 }

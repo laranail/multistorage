@@ -8,6 +8,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Simtabi\Laranail\MultiStorage\MultiStorage;
 use Simtabi\Laranail\MultiStorage\Tests\TestCase;
+use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 use Simtabi\Laranail\MultiStorage\Enum\MultiStorageDiskEnum;
 use Simtabi\Laranail\MultiStorage\Services\Disks\BoxService;
 
@@ -43,7 +44,7 @@ final class BoxAdapterTest extends TestCase
         $this->assertTrue($box->exists('reports/2026/q3.txt'));
         $this->assertSame('revenue', $box->retrieve('reports/2026/q3.txt'));
         $this->assertFalse($box->exists('reports/2026/q4.txt'));
-        $this->assertSame(['dev-token'], array_values(array_unique($this->tokens)));
+        $this->assertSame([TestCredentials::secret('developer')], array_values(array_unique($this->tokens)));
     }
 
     public function test_writing_an_existing_path_uploads_a_new_version(): void
@@ -84,7 +85,7 @@ final class BoxAdapterTest extends TestCase
 
     public function test_client_credentials_are_exchanged_for_a_cached_token(): void
     {
-        $box = $this->disk(['client_id' => 'cid', 'client_secret' => 'secret', 'subject_id' => '12345']);
+        $box = $this->disk(['client_id' => 'cid', 'client_secret' => TestCredentials::secret('enterprise'), 'subject_id' => '12345']);
 
         $box->upload('a.txt', 'x');
         $box->retrieve('a.txt');
@@ -93,11 +94,12 @@ final class BoxAdapterTest extends TestCase
         $this->assertCount(1, $grants);
         $this->assertSame('client_credentials', $grants[0][0]['grant_type']);
         $this->assertSame('enterprise', $grants[0][0]['box_subject_type']);
-        $this->assertSame(['box-token'], array_values(array_unique($this->tokens)));
+        $this->assertSame([TestCredentials::secret('box')], array_values(array_unique($this->tokens)));
     }
 
-    private function disk(array $config = ['access_token' => 'dev-token']): BoxService
+    private function disk(?array $config = null): BoxService
     {
+        $config ??= ['access_token' => TestCredentials::secret('developer')];
         $service = (new MultiStorage(MultiStorageDiskEnum::BOX))->disk('box');
         $this->assertInstanceOf(BoxService::class, $service);
 
@@ -113,7 +115,7 @@ final class BoxAdapterTest extends TestCase
         $url = $request->url();
 
         if ($url === BoxService::TOKEN_URL) {
-            return Http::response(['access_token' => 'box-token', 'expires_in' => 3600]);
+            return Http::response(['access_token' => TestCredentials::secret('box'), 'expires_in' => 3600]);
         }
 
         $this->tokens[] = substr($request->header('Authorization')[0] ?? '', 7);
