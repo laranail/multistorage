@@ -42,6 +42,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Test credentials are generated at run time.** Secrets and tokens in the tests come from
+  `TestCredentials` instead of literals, which secret scanning reported as leaks. A guard test
+  fails on any literal left behind. The `laranail/package-tools` floor is now `^0.1.9`, the
+  release that ships these helpers.
 - `illuminate/contracts`, `illuminate/filesystem` are now declared in `require` at `^13.0`. `src/` imports them, and they were only arriving transitively.
 - The service provider registers through `laranail/package-tools`, like the rest of the laranail
   family. The config still merges under `laranail.multistorage` and publishes to
