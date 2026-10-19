@@ -42,7 +42,7 @@
         "illuminate/filesystem": "^13.0",
         "illuminate/http": "^13.0",
         "illuminate/support": "^13.0",
-        "laranail/package-tools": "^0.1.9",
+        "laranail/package-tools": "^0.1.10",
         "league/flysystem-aws-s3-v3": "^3.22",
         "tinify/tinify": "^1.6"
     },
