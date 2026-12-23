@@ -50,8 +50,8 @@
         "azure-oss/storage-blob-flysystem": "^2.2.2",
         "azure-oss/storage-common": "^2.1",
         "laravel/pint": "^1.32",
-        "league/flysystem-ftp": "^3.0",
-        "league/flysystem-sftp-v3": "^3.0",
+        "league/flysystem-ftp": "^3.13",
+        "league/flysystem-sftp-v3": "^3.13",
         "orchestra/testbench": "^11.0",
         "phpunit/phpunit": "^13.0",
         "platformcommunity/flysystem-bunnycdn": "^3.4",
@@ -59,8 +59,8 @@
         "spatie/flysystem-dropbox": "^3.1"
     },
     "suggest": {
-        "league/flysystem-ftp": "Required for the FTP disk (^3.0).",
-        "league/flysystem-sftp-v3": "Required for the SFTP disk (^3.0).",
+        "league/flysystem-ftp": "Required for the FTP disk (^3.13).",
+        "league/flysystem-sftp-v3": "Required for the SFTP disk (^3.13).",
         "league/flysystem-google-cloud-storage": "Required for the Google Cloud Storage disk (^3.0).",
         "azure-oss/storage-blob-flysystem": "Required for the Azure Blob Storage disk (^2.2.2).",
         "spatie/flysystem-dropbox": "Required for the Dropbox disk (^3.1, with spatie/dropbox-api ^1.20 for refresh tokens).",
