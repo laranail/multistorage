@@ -58,6 +58,10 @@
         "spatie/dropbox-api": "^1.20",
         "spatie/flysystem-dropbox": "^3.1"
     },
+    "conflict": {
+        "league/flysystem-ftp": "<3.13",
+        "league/flysystem-sftp-v3": "<3.13"
+    },
     "suggest": {
         "league/flysystem-ftp": "Required for the FTP disk (^3.13).",
         "league/flysystem-sftp-v3": "Required for the SFTP disk (^3.13).",

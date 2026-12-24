@@ -48,8 +48,8 @@ a new region or a private endpoint needs no code change.
 | Case | Value | Package to install | Settings |
 |---|---|---|---|
 | `LOCAL_DISK` | `local` | none | `disk`: a disk from the application's `config/filesystems.php` (default `local`) |
-| `FTP` | `ftp` | `league/flysystem-ftp` | `host`, `username`, `password`, `port`, `root`, `passive`, `ssl`, `timeout` |
-| `SFTP` | `sftp` | `league/flysystem-sftp-v3` | `host`, `username`, `password` or `private_key` (+ `passphrase`), `host_fingerprint`, `port`, `root`, `timeout` |
+| `FTP` | `ftp` | `league/flysystem-ftp` (3.13 or later) | `host`, `username`, `password`, `port`, `root`, `passive`, `ssl`, `timeout` |
+| `SFTP` | `sftp` | `league/flysystem-sftp-v3` (3.13 or later) | `host`, `username`, `password` or `private_key` (+ `passphrase`), `host_fingerprint`, `port`, `root`, `timeout` |
 | `GOOGLE_CLOUD_STORAGE` | `google_cloud_storage` | `league/flysystem-google-cloud-storage` | `bucket`, `project_id`, `key_file` (path or decoded JSON; default credentials without it), `root`, `url` |
 | `AZURE_BLOB` | `azure_blob` | `azure-oss/storage-blob-flysystem` | `connection_string`, `container`, `root` |
 | `BUNNY` | `bunny` | `platformcommunity/flysystem-bunnycdn` | `storage_zone`, `api_key` (the zone's password), `region`, `pull_zone_url`, `root` |
