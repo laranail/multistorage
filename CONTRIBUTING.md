@@ -41,4 +41,4 @@ notice.
 ## Reporting problems
 
 Bugs and features: GitHub Issues. Vulnerabilities: see
-[SECURITY.md](SECURITY.md) — **opensource@simtabi.com**, never a public issue.
+[SECURITY.md](SECURITY.md) — **security@simtabi.com**, never a public issue.
