@@ -33,6 +33,13 @@ required, so an application installs only the ones it uses:
 composer require league/flysystem-sftp-v3
 ```
 
+The FTP and SFTP adapters must be 3.13 or later, which Laravel 13 needs. If your application has an older
+one, Composer refuses to install this package until you update the adapter, for example:
+
+```bash
+composer require league/flysystem-sftp-v3:^3.13
+```
+
 The [Disks](tools/disks.md) page names the package for each. Using a disk whose package is missing
 throws a `MultiStorageException` with the `composer require` line to run.
 

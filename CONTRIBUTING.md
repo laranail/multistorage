@@ -9,6 +9,14 @@ composer install
 vendor/bin/phpunit
 ```
 
+The FTP and SFTP disks are also tested against real servers, which a script starts on your machine for the
+length of the run. Without it those tests are skipped:
+
+```bash
+python3 -m venv build/servers && build/servers/bin/pip install pyftpdlib pyopenssl asyncssh
+build/servers/bin/python tests/servers.py
+```
+
 No lock file is committed. This is a library, so a lock records a resolution
 consumers never use, and it goes stale invisibly because CI resolves fresh.
 

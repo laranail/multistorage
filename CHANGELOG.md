@@ -89,8 +89,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   R2, B2 and others do not implement. Amazon S3 keeps it; any disk can set `retain_visibility`.
 - The `local` disk's config entry was named "Cloudflare R2".
 - The README named the community inbox as the vulnerability address; it is security@simtabi.com.
-- The FTP and SFTP disks need version 3.13 or later of their adapters. Laravel 13 passes an option that
-  older ones do not know, so with 3.0 to 3.10 those disks failed with an error.
+- The FTP and SFTP disks failed with an error when an application had an adapter older than 3.13, because
+  Laravel 13 passes an option those do not know. Composer now refuses `league/flysystem-ftp` and
+  `league/flysystem-sftp-v3` below 3.13 beside this package.
 
 - **Configuration is read where the provider registers it.** `ServiceConfigTrait` read the bare
   `multistorage` key while the defaults and the published file live at `laranail.multistorage`,
