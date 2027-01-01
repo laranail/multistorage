@@ -6,6 +6,7 @@ namespace Simtabi\Laranail\MultiStorage\Tests\Feature;
 
 use Aws\Result;
 use Aws\MockHandler;
+use DateTimeImmutable;
 use Aws\CommandInterface;
 use GuzzleHttp\Psr7\Utils;
 use Aws\Api\DateTimeResult;
@@ -13,8 +14,10 @@ use Illuminate\Http\Request;
 use Aws\S3\Exception\S3Exception;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\TestWith;
 use Simtabi\Laranail\MultiStorage\Tests\TestCase;
+use Simtabi\Laranail\MultiStorage\Jobs\VerifyUpload;
 use Simtabi\Laranail\MultiStorage\Support\SealedToken;
 use Simtabi\Laranail\MultiStorage\Downloads\Downloader;
 use Simtabi\Laranail\MultiStorage\Uploads\DirectUpload;
@@ -22,7 +25,6 @@ use Simtabi\Laranail\MultiStorage\Contracts\FileScanner;
 use Simtabi\Laranail\MultiStorage\Contracts\UploadQuota;
 use Simtabi\Laranail\MultiStorage\Uploads\UploadProfile;
 use Simtabi\Laranail\MultiStorage\Events\UploadCompleted;
-use Simtabi\Laranail\MultiStorage\Jobs\VerifyDirectUpload;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 use Simtabi\Laranail\MultiStorage\Enum\MultiStorageDiskEnum;
 use Simtabi\Laranail\MultiStorage\Exceptions\UploadRejected;
@@ -203,14 +205,14 @@ final class DirectUploadTest extends TestCase
 
         $this->assertNull($this->direct()->finish($started['upload'], 5));
         $this->assertNull($this->direct()->finish($started['upload'], 5));
-        Bus::assertDispatchedTimes(VerifyDirectUpload::class, 1);
+        Bus::assertDispatchedTimes(VerifyUpload::class, 1);
 
         $this->queueParts([self::PART, 100]);
         $this->queue('CompleteMultipartUpload');
         $this->queue('HeadObject', ['ContentLength' => self::SIZE]);
         $this->queue('GetObject', ['Body' => Utils::streamFor('plain text body')]);
         $this->queuePromotion();
-        Bus::dispatched(VerifyDirectUpload::class)->first()->handle($this->direct());
+        Bus::dispatched(VerifyUpload::class)->first()->handle($this->app);
 
         $this->assertSame(self::SIZE, $this->direct()->finish($started['upload'], 5)->size);
         $this->assertSame(0, $this->s3->count());
@@ -221,16 +223,17 @@ final class DirectUploadTest extends TestCase
         Bus::fake();
         $started = $this->start(queued: true);
         $this->direct()->finish($started['upload'], 5);
-        $job = Bus::dispatched(VerifyDirectUpload::class)->first();
+        $job = Bus::dispatched(VerifyUpload::class)->first();
 
         $job->failed(null);
-        $this->direct()->finish($started['upload'], 5);
-        Bus::assertDispatchedTimes(VerifyDirectUpload::class, 2);
+        $this->assertReason('unavailable', fn () => $this->direct()->finish($started['upload'], 5));
+        $this->assertNull($this->direct()->finish($started['upload'], 5));
+        Bus::assertDispatchedTimes(VerifyUpload::class, 2);
 
         $this->queueParts([self::PART, 5000]);
         $this->queue('AbortMultipartUpload');
         $this->queue('DeleteObject');
-        $job->handle($this->direct());
+        $job->handle($this->app);
 
         $this->assertReason('size', fn () => $this->direct()->finish($started['upload'], 5));
     }
@@ -260,6 +263,30 @@ final class DirectUploadTest extends TestCase
         ));
 
         $this->assertTrue(UploadProfile::fromArray(UploadProfile::make()->queued()->toArray())->queued);
+    }
+
+    public function test_pruning_a_bucket_touches_only_old_pending_uploads(): void
+    {
+        Storage::fake('local');
+        $old = new DateTimeImmutable('-3 days');
+        $new = new DateTimeImmutable('-1 hour');
+        $this->queue('ListMultipartUploads', ['IsTruncated' => false, 'Uploads' => [
+            ['Key' => 'tenant/.pending/a.txt', 'UploadId' => 'u1', 'Initiated' => $old],
+            ['Key' => 'tenant/.pending/b.txt', 'UploadId' => 'u2', 'Initiated' => $new],
+        ]]);
+        $this->queue('AbortMultipartUpload');
+        $this->queue('ListObjectsV2', ['IsTruncated' => false, 'Contents' => [
+            ['Key' => 'tenant/.pending/c.txt', 'LastModified' => $old],
+            ['Key' => 'tenant/.pending/d.txt', 'LastModified' => $new],
+        ]]);
+        $this->queue('DeleteObject');
+
+        $this->artisan('laranail::multistorage.prune-uploads', ['--disk' => ['amazon_s3']])->assertSuccessful();
+
+        $this->assertSame('tenant/.pending/', $this->calls[0][1]['Prefix']);
+        $this->assertSame('u1', $this->calls[1][1]['UploadId']);
+        $this->assertSame('tenant/.pending/c.txt', $this->calls[3][1]['Key']);
+        $this->assertSame(0, $this->s3->count());
     }
 
     public function test_a_ranged_download_asks_the_bucket_for_only_that_range_under_the_root(): void

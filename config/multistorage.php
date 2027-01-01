@@ -40,13 +40,27 @@ return [
             'visibility'     => 'private',
             'checksum'       => false,
             'maxFiles'       => 20, // per grant, counted in the cache; null for no limit
-            'queued'         => false, // verify direct uploads in a job instead of in the request
+            'queued'         => false, // verify direct and chunked uploads in a job instead of in the request
+            'chunkSize'      => 2 * 1024 * 1024, // chunked uploads; keep within upload_max_filesize
         ],
         // The job behind queued profiles. The queue connection's retry_after must exceed the timeout.
         'verify' => [
             'connection' => env('LARANAIL_MULTISTORAGE_VERIFY_CONNECTION'),
             'queue'      => env('LARANAIL_MULTISTORAGE_VERIFY_QUEUE'),
             'timeout'    => env('LARANAIL_MULTISTORAGE_VERIFY_TIMEOUT', 900),
+        ],
+        // Where chunked uploads wait: a private Laravel disk that every web server and worker shares.
+        'chunks' => [
+            'disk' => env('LARANAIL_MULTISTORAGE_CHUNK_DISK', 'local'),
+        ],
+        // The most files the batch route takes in one request.
+        'batch' => 20,
+        // Mail this address when an upload is refused for one of these reasons, at most once per
+        // reason every `every` seconds. Listen to UploadRefused for anything else.
+        'alerts' => [
+            'mail'    => env('LARANAIL_MULTISTORAGE_ALERT_MAIL'),
+            'reasons' => ['malware'],
+            'every'   => 600,
         ],
         // Set an address to have every upload scanned by ClamAV: tcp://127.0.0.1:3310 or
         // unix:///var/run/clamav/clamd.ctl. A scanner that cannot answer refuses the upload.

@@ -185,3 +185,38 @@ test('waits while a queued upload is verified', async () => {
     assert.equal(stored.path, 'uploads/x.txt');
     assert.deepEqual([asks, verifying], [3, 1]);
 });
+
+test('sends the missing chunks through the application and resumes', async () => {
+    const saved = new Map([['laranail-multistorage:/api::chunked:a.txt:250:0', JSON.stringify({ upload: 'u', chunkSize: 100, chunks: 3, concurrency: 2 })]]);
+    const storage = { getItem: (k) => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, v), removeItem: (k) => saved.delete(k) };
+    const sent = [];
+    const fetch = async (url) => (url.endsWith('status') ? json({ received: [2], done: false }) : json({ path: 'uploads/a.txt' }));
+    const transport = async ({ body }) => { sent.push([body.get('number'), body.get('chunk').size]); return { status: 204, text: '' }; };
+    const blob = new File(['x'.repeat(250)], 'a.txt', { type: 'text/plain', lastModified: 0 });
+
+    const stored = await new Uploader('/api').grant('g').chunked().fetcher(fetch).transport(transport).storage(storage).add(blob).start();
+
+    assert.equal(stored.path, 'uploads/a.txt');
+    assert.deepEqual(sent.sort(), [['1', 100], ['3', 50]]);
+    assert.equal(saved.size, 0);
+});
+
+test('runs a batch a few at a time and reports what failed', async () => {
+    let active = 0;
+    let most = 0;
+    const transport = async ({ body }) => {
+        most = Math.max(most, ++active);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        active--;
+        return body.get('file').name === 'bad' ? { status: 422, text: '{"reason":"type"}' } : { status: 201, text: `{"path":"${body.get('file').name}"}` };
+    };
+    const files = ['a', 'b', 'bad', 'c', 'd'].map((name) => new File(['12345'], name));
+    const progress = [];
+    const batch = new Uploader('/api').grant('g').server().transport(transport).storage(null).addAll(files);
+
+    const { stored, failed } = await batch.on('progress', ({ percent }) => progress.push(percent)).start({ parallel: 2 });
+
+    assert.equal(stored.length, 4);
+    assert.deepEqual(failed.map(({ file, error }) => [file.name, error.reason]), [['bad', 'type']]);
+    assert.equal(most, 2);
+});

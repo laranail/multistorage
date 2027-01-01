@@ -7,10 +7,13 @@ namespace Simtabi\Laranail\MultiStorage\Providers;
 use Override;
 use Simtabi\Laranail\Package\Tools\Package;
 use Simtabi\Laranail\MultiStorage\MultiStorage;
+use Simtabi\Laranail\MultiStorage\Events\UploadRefused;
 use Simtabi\Laranail\MultiStorage\Contracts\FileScanner;
 use Simtabi\Laranail\MultiStorage\Uploads\ClamAvScanner;
 use Simtabi\Laranail\MultiStorage\Support\TinifyCompressor;
 use Simtabi\Laranail\MultiStorage\Contracts\ImageCompressor;
+use Simtabi\Laranail\MultiStorage\Console\PruneUploadsCommand;
+use Simtabi\Laranail\MultiStorage\Listeners\AlertOnRefusedUpload;
 use Simtabi\Laranail\MultiStorage\Contracts\MultiStorageInterface;
 use Simtabi\Laranail\Package\Tools\Providers\PackageServiceProvider;
 
@@ -33,6 +36,7 @@ final class MultiStorageServiceProvider extends PackageServiceProvider
             ->setPublishTagId('multistorage')
             ->hasConfigFile('multistorage')
             ->hasViews()
+            ->hasCommand(PruneUploadsCommand::class)
             ->hasRoutesWhen('laranail.multistorage.http.enabled', 'api');
     }
 
@@ -40,6 +44,8 @@ final class MultiStorageServiceProvider extends PackageServiceProvider
     public function packageBooted(): void
     {
         $clamav = (array) $this->app['config']->get('laranail.multistorage.uploads.clamav');
+
+        $this->app['events']->listen(UploadRefused::class, AlertOnRefusedUpload::class);
 
         // An application's own scanner wins.
         if (! empty($clamav['address']) && ! $this->app->bound(FileScanner::class)) {

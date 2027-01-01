@@ -39,7 +39,12 @@ final readonly class UploadProfile
         public bool $checksum,
         public ?int $maxFiles,
         public bool $queued,
+        public int $chunkSize,
     ) {
+        if ($chunkSize < 65536 || $chunkSize > 104857600) {
+            throw new InvalidArgumentException('The chunk size must be between 64 KiB and 100 MiB.');
+        }
+
         if ($maxFiles !== null && ($maxFiles < 1 || $maxFiles > 1000)) {
             throw new InvalidArgumentException('maxFiles is 1-1000, or null for no limit.');
         }
@@ -110,6 +115,7 @@ final readonly class UploadProfile
             checksum: (bool) $all['checksum'],
             maxFiles: isset($all['maxFiles']) ? (int) $all['maxFiles'] : null,
             queued: (bool) ($all['queued'] ?? false),
+            chunkSize: (int) ($all['chunkSize'] ?? 2 * 1024 * 1024),
         );
     }
 
@@ -199,6 +205,12 @@ final readonly class UploadProfile
     public function queued(bool $on = true): self
     {
         return $this->with('queued', $on);
+    }
+
+    /** Chunked uploads only. Keep it within PHP's upload_max_filesize. */
+    public function chunkSize(int $bytes): self
+    {
+        return $this->with('chunkSize', $bytes);
     }
 
     private function with(string $key, mixed $value): self

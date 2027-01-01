@@ -6,6 +6,8 @@
  *   const stored = await upload.start();   // upload.pause(), upload.resume(), upload.cancel()
  *
  * direct() (the default) sends parts straight to the bucket and resumes after a reload.
+ * chunked() sends small pieces through the application, for any disk, and resumes too.
+ * addAll(files) runs a batch, a few files at a time.
  * server() posts the whole file to the application, for disks without multipart.
  */
 
@@ -62,6 +64,7 @@ export class Uploader {
     grant(token) { return this.#set('token', token); }
     direct() { return this.#set('mode', 'direct'); }
     server() { return this.#set('mode', 'server'); }
+    chunked() { return this.#set('mode', 'chunked'); }
     concurrency(parts) { return this.#set('concurrency', parts); }
     retries(times) { return this.#set('retries', times); }
     headers(headers) { return this.#set('headers', typeof headers === 'function' ? headers : () => headers); }
@@ -76,6 +79,74 @@ export class Uploader {
     scope(scope) { return this.#set('scope', scope); }
 
     add(file) { return new Upload(this.base, { ...this.#options }, file); }
+    addAll(files) { return new Batch([...files].map((file) => this.add(file))); }
+}
+
+/** Several uploads, a few at a time. One failure does not stop the others. */
+class Batch {
+    #listeners = [];
+    #loaded = new Map();
+    #gate = null;
+    #open = null;
+    #cancelled = false;
+    #running = null;
+
+    constructor(uploads) {
+        this.uploads = uploads;
+        const total = uploads.reduce((sum, upload) => sum + upload.file.size, 0);
+        for (const upload of uploads) {
+            upload.on('progress', ({ loaded }) => {
+                this.#loaded.set(upload, loaded);
+                const sum = [...this.#loaded.values()].reduce((a, b) => a + b, 0);
+                const percent = total ? Math.floor((sum / total) * 100) : 0;
+                for (const listener of this.#listeners) listener({ loaded: sum, total, percent });
+            });
+        }
+    }
+
+    on(event, listener) {
+        if (event === 'progress') this.#listeners.push(listener);
+        else for (const upload of this.uploads) upload.on(event, (detail) => listener(detail, upload));
+        return this;
+    }
+
+    /** Resolves with { stored, failed: [{ file, error }] } once every upload has ended. */
+    start({ parallel = 3 } = {}) {
+        return (this.#running ??= this.#drive(parallel).finally(() => { this.#running = null; }));
+    }
+
+    async #drive(parallel) {
+        const queue = [...this.uploads];
+        const stored = [];
+        const failed = [];
+        const worker = async () => {
+            for (let upload = queue.shift(); upload; upload = queue.shift()) {
+                await this.#gate;
+                if (this.#cancelled) return;
+                try { stored.push(await upload.start()); } catch (error) { failed.push({ file: upload.file, error }); }
+            }
+        };
+        await Promise.all(Array.from({ length: Math.max(1, Math.min(parallel, queue.length)) }, worker));
+
+        return { stored, failed };
+    }
+
+    pause() {
+        this.#gate ??= new Promise((resolve) => { this.#open = resolve; });
+        for (const upload of this.uploads) upload.pause();
+    }
+
+    resume() {
+        this.#open?.();
+        this.#gate = this.#open = null;
+        for (const upload of this.uploads) if (upload.state === 'paused') upload.resume().catch(() => {});
+    }
+
+    async cancel() {
+        this.#cancelled = true;
+        this.#open?.();
+        await Promise.all(this.uploads.map((upload) => upload.cancel()));
+    }
 }
 
 class Upload {
@@ -137,7 +208,7 @@ class Upload {
         this.#wake?.();
         await this.#running?.catch(() => {});
         if (this.#ticket) {
-            await this.#api('uploads/direct/abort', { token: this.#ticket.upload }, { signal: undefined }).catch(() => {});
+            await this.#api(`uploads/${this.#flow}/abort`, { token: this.#ticket.upload }, { signal: undefined }).catch(() => {});
         }
         this.#forget();
         this.#release();
@@ -167,7 +238,7 @@ class Upload {
         this.#state('uploading');
 
         try {
-            this.result = this.options.mode === 'server' ? await this.#server() : await this.#direct();
+            this.result = await ({ server: () => this.#server(), chunked: () => this.#chunked(), direct: () => this.#direct() })[this.options.mode]();
             this.#forget();
             this.#release();
             this.#state('done');
@@ -290,10 +361,81 @@ class Upload {
         return this.#finish(upload);
     }
 
+    get #flow() { return this.options.mode === 'chunked' ? 'chunked' : 'direct'; }
+
+    async #chunked() {
+        let done = new Set();
+        this.#ticket ??= this.#remembered();
+
+        if (this.#ticket) {
+            try {
+                const status = await this.#api('uploads/chunked/status', { token: this.#ticket.upload });
+                if (status.done) return await this.#finish(this.#ticket.upload);
+                done = new Set(status.received);
+            } catch (error) {
+                if (!['gone', 'expired', 'token'].includes(error.reason)) throw error;
+                this.#ticket = null;
+                this.#forget();
+            }
+        }
+
+        if (!this.#ticket) {
+            this.#ticket = await this.#api('uploads/chunked', {
+                token: this.options.token, name: this.file.name, size: this.file.size,
+                type: this.file.type || 'application/octet-stream',
+            });
+            this.#remember();
+        }
+
+        const { upload, chunkSize, chunks } = this.#ticket;
+        const size = (n) => (n < chunks ? chunkSize : this.file.size - (chunks - 1) * chunkSize);
+        const queue = [];
+        this.#loaded = new Map();
+
+        for (let n = 1; n <= chunks; n++) {
+            if (done.has(n)) this.#loaded.set(n, size(n));
+            else queue.push(n);
+        }
+        this.#progress();
+
+        const { signal } = this.#controller;
+        const worker = async () => {
+            for (let n = queue.shift(); n !== undefined; n = queue.shift()) {
+                if (signal.aborted) throw new UploadError('Stopped.', 'aborted');
+                await this.#chunk(upload, n, (n - 1) * chunkSize, size(n));
+            }
+        };
+        const workers = this.options.concurrency ?? this.#ticket.concurrency ?? 4;
+        await Promise.all(Array.from({ length: Math.min(workers, queue.length) }, worker));
+        if (signal.aborted) throw new UploadError('Stopped.', 'aborted');
+
+        return this.#finish(upload);
+    }
+
+    async #chunk(upload, number, offset, length) {
+        await this.#retry(async () => {
+            const body = new FormData();
+            body.append('token', upload);
+            body.append('number', String(number));
+            body.append('chunk', this.file.slice(offset, offset + length), 'chunk');
+            const response = await this.options.transport({
+                method: 'POST', url: `${this.base}/uploads/chunked/chunk`, body, headers: this.#headers(),
+                credentials: this.options.credentials, signal: this.#controller.signal,
+                onProgress: (loaded) => this.#progress(number, Math.min(loaded, length)),
+            });
+
+            if (response.status < 200 || response.status >= 300) {
+                this.#progress(number, 0);
+                throw failure(response.status, parse(response.text));
+            }
+            this.#progress(number, length);
+        });
+    }
+
     /** A queued profile answers "verifying" until its job has finished. */
     async #finish(upload) {
         for (let asked = 0; ; asked++) {
-            const answer = await this.#api('uploads/direct/complete', { token: upload });
+            const answer = await this.#api(`uploads/${this.#flow}/complete`, { token: upload });
             if (answer.status !== 'verifying') return answer;
             if (asked === 0) this.#emit('verifying');
             // Back off from the server's interval to ten seconds; the token's lifetime ends the wait.
@@ -381,7 +523,7 @@ class Upload {
         this.#emit('progress', { loaded: Math.min(sum, total), total, percent: Math.floor((Math.min(sum, total) / total) * 100) });
     }
 
-    get #name() { return `laranail-multistorage:${this.base}:${this.options.scope}:${this.file.name}:${this.file.size}:${this.file.lastModified ?? 0}`; }
+    get #name() { return `laranail-multistorage:${this.base}:${this.options.scope}${this.options.mode === 'chunked' ? ':chunked' : ''}:${this.file.name}:${this.file.size}:${this.file.lastModified ?? 0}`; }
 
     get #key() { return this.#claim ?? this.#name; }
 

@@ -9,9 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `UploadProfile::queued()` verifies direct uploads in a job, so large files are not bound by the
+- `ChunkedUpload`: resumable uploads in small requests to any disk, with routes, `uploader.chunked()`
+  and `mode="chunked"` on the component.
+- Batches: `Uploader::storeMany()`, the `uploads/batch` route and `uploader.addAll()`.
+- `UploadStarted`, `UploadRefused` and `UploadAborted` events, and optional mail alerts for refusals.
+- `laranail::multistorage.prune-uploads` removes abandoned chunked and direct uploads.
+- `UploadProfile::queued()` verifies direct and chunked uploads in a job, so large files are not bound by the
   request timeout. `complete` answers 202 until it finishes; `uploader.js` waits by itself.
-  `illuminate/bus` and `illuminate/queue` are declared in `require`.
+  `illuminate/bus`, `illuminate/console`, `illuminate/notifications` and `illuminate/queue` are
+  declared in `require`.
 
 ### Fixed
 

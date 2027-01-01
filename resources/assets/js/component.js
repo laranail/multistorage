@@ -13,6 +13,7 @@ export function mount(root) {
     const uploader = new Uploader(settings.endpoint)
         .grant(settings.token).maxSize(settings.maxSize).scope(settings.scope);
     if (settings.mode === 'server') uploader.server();
+    if (settings.mode === 'chunked') uploader.chunked();
 
     let count = 0;
     const pending = new Set();

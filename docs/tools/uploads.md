@@ -61,7 +61,30 @@ $profile = UploadProfile::make()->disk(MultiStorageDiskEnum::AMAZON_S3)->withChe
 
 `complete` then starts a `VerifyDirectUpload` job and answers `202` with `{"status": "verifying"}` until the job finishes; the next ask returns the file or the refusal. The [JavaScript uploader](javascript.md) waits by itself. Headless code calls `DirectUpload::finish()`, which returns `null` while verifying.
 
-Run a queue worker, use a cache that the web servers and workers share, and set the connection's `retry_after` above `uploads.verify.timeout` (900 seconds). `UploadCompleted` is then raised from the worker. This applies to direct uploads only; server uploads are checked in their request.
+Run a queue worker, use a cache that the web servers and workers share, and set the connection's `retry_after` above `uploads.verify.timeout` (900 seconds). `UploadCompleted` is then raised from the worker. This applies to direct and chunked uploads; server uploads are checked in their request.
+
+## Chunked uploads
+
+For disks without multipart (SFTP, Dropbox, local and the rest), or servers with a small request limit. The client sends small pieces through your application and can resume after a dropped connection or reload.
+
+```php
+$chunked = app(ChunkedUpload::class);
+
+$ticket = $chunked->create($grant, $name, $size, $type, $userId);   // chunkSize, chunks
+$chunked->put($ticket['upload'], 1, $piece, $userId);               // any order, repeatable
+$chunked->received($ticket['upload'], $userId);                     // what has arrived
+$file = $chunked->complete($ticket['upload'], $userId);             // or finish() for a queued profile
+```
+
+The pieces wait on the Laravel disk `uploads.chunks.disk` (`local`), which every web server and worker must share. `complete` joins them and runs the same checks as a server upload. Each piece must be exactly the expected size, so an upload never holds more than it declared. `chunkSize()` is 2 MiB by default; keep it within PHP's `upload_max_filesize`. The join uses local temporary space as large as the file.
+
+## Several files at once
+
+```php
+['stored' => $stored, 'refused' => $refused] = $uploader->using($profile)->storeMany($request->file('files'));
+```
+
+One refused file does not stop the others. In the browser use [`addAll()`](javascript.md), which works in every mode.
 
 ## File limit
 
