@@ -10,6 +10,21 @@ Install `laranail/multistorage`, publish its config, and configure the disks you
 
 ## Install
 
+The `laranail` packages are resolved from their repositories, which Composer reads only from your own
+`composer.json`:
+
+```json
+{
+    "repositories": [
+        { "type": "vcs", "url": "https://github.com/laranail/multistorage" },
+        { "type": "vcs", "url": "https://github.com/laranail/mime-types" },
+        { "type": "vcs", "url": "https://github.com/laranail/package-tools" },
+        { "type": "vcs", "url": "https://github.com/laranail/console" },
+        { "type": "vcs", "url": "https://github.com/laranail/enumerator" }
+    ]
+}
+```
+
 ```bash
 composer require laranail/multistorage
 ```

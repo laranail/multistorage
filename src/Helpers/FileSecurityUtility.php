@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\MultiStorage\Helpers;
 
+use Simtabi\Laranail\MimeTypes\Enum\MimeType;
+
 class FileSecurityUtility
 {
     /**
@@ -38,9 +40,9 @@ class FileSecurityUtility
         // Default to a safe list of MIME types if none provided
         if (empty($allowedMimeTypes)) {
             $allowedMimeTypes = [
-                'image/jpeg',
-                'image/png',
-                'application/pdf',
+                MimeType::IMAGE_JPEG->value,
+                MimeType::IMAGE_PNG->value,
+                MimeType::APPLICATION_PDF->value,
                 // Add other safe MIME types as needed
             ];
         }

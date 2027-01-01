@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- File types come from the `MimeType` enum of [laranail/mime-types](https://github.com/laranail/mime-types),
+  now required. Behaviour is unchanged. Add its VCS repository, and those of `laranail/console` and
+  `laranail/enumerator`, to your `composer.json` before upgrading.
+
 ## [0.1.3] - 2027-01-01
 
 ### Added

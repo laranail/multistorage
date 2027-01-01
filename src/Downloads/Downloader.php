@@ -7,6 +7,7 @@ namespace Simtabi\Laranail\MultiStorage\Downloads;
 use Throwable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Simtabi\Laranail\MimeTypes\Enum\MimeType;
 use Illuminate\Contracts\Routing\UrlGenerator;
 use Simtabi\Laranail\MultiStorage\MultiStorage;
 use Symfony\Component\HttpFoundation\HeaderUtils;
@@ -28,7 +29,7 @@ use Simtabi\Laranail\MultiStorage\Services\MultiStorageServiceTemplate;
 final class Downloader
 {
     /** Types safe to render in the browser. Anything else is always an attachment. */
-    private const array INLINE = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif', 'application/pdf', 'text/plain', 'video/mp4', 'video/webm', 'audio/mpeg', 'audio/mp4', 'audio/ogg'];
+    private const array INLINE = [MimeType::IMAGE_JPEG->value, MimeType::IMAGE_PNG->value, MimeType::IMAGE_GIF->value, MimeType::IMAGE_WEBP->value, MimeType::IMAGE_AVIF->value, MimeType::APPLICATION_PDF->value, MimeType::TEXT_PLAIN->value, MimeType::VIDEO_MP4->value, MimeType::VIDEO_WEBM->value, MimeType::AUDIO_MPEG->value, MimeType::AUDIO_MP4->value, MimeType::AUDIO_OGG->value];
 
     private const int CHUNK = 1048576;
 
@@ -89,7 +90,7 @@ final class Downloader
             'Accept-Ranges'           => 'bytes',
             'Cache-Control'           => 'private, no-store',
             'Content-Disposition'     => $this->disposition($mime),
-            'Content-Security-Policy' => $mime === 'application/pdf' ? "default-src 'none'" : "default-src 'none'; sandbox",
+            'Content-Security-Policy' => $mime === MimeType::APPLICATION_PDF->value ? "default-src 'none'" : "default-src 'none'; sandbox",
             'Content-Type'            => $mime,
             'ETag'                    => $etag,
             'X-Content-Type-Options'  => 'nosniff',
@@ -180,9 +181,9 @@ final class Downloader
     private function mime(MultiStorageServiceTemplate $service, string $target): string
     {
         try {
-            return strtolower((string) $service->filesystem()->mimeType($target)) ?: 'application/octet-stream';
+            return strtolower((string) $service->filesystem()->mimeType($target)) ?: MimeType::APPLICATION_OCTET_STREAM->value;
         } catch (Throwable) {
-            return 'application/octet-stream';
+            return MimeType::APPLICATION_OCTET_STREAM->value;
         }
     }
 
