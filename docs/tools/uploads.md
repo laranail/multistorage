@@ -59,7 +59,7 @@ A signed part URL does not fix the part's size. Sizes are checked at `complete`,
 $profile = UploadProfile::make()->disk(MultiStorageDiskEnum::AMAZON_S3)->withChecksum()->queued();
 ```
 
-`complete` then starts a `VerifyDirectUpload` job and answers `202` with `{"status": "verifying"}` until the job finishes; the next ask returns the file or the refusal. The [JavaScript uploader](javascript.md) waits by itself. Headless code calls `DirectUpload::finish()`, which returns `null` while verifying.
+`complete` then starts a `VerifyUpload` job and answers `202` with `{"status": "verifying"}` until the job finishes; the next ask returns the file or the refusal. The [JavaScript uploader](javascript.md) waits by itself. Headless code calls `DirectUpload::finish()`, which returns `null` while verifying.
 
 A queue worker takes the work off the request. If none picks a job up within 60 seconds (`uploads.verify.fallback_after`), or the cache store cannot be seen by another process (`array`, `null`), the request checks the file itself and logs a warning. With several servers, use a cache store they share, as Laravel's default `database` store is. Set the connection's `retry_after` above `uploads.verify.timeout` (900 seconds). `UploadCompleted` is then raised from the worker. This applies to direct and chunked uploads; server uploads are checked in their request.
 

@@ -7,8 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.3] - 2027-01-01
+
 ### Added
 
+- Docs: edge cases and reason codes, and recipes for upload modes, API clients, attaching uploads to
+  records, quotas and scanners, and image processing.
 - `uppy.js`: use Uppy 6 as the interface with any upload mode, through `useMultistorage(uppy, uploader)`.
 
 ### Fixed

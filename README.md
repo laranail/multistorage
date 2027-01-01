@@ -71,8 +71,17 @@ Full documentation is at **[opensource.simtabi.com/documentation/laranail/multis
 - [HTTP API](docs/tools/http-api.md) — the optional JSON routes and grants.
 - [JavaScript clients](docs/tools/javascript.md) — headless uploader, downloader and the Blade component.
 
+### Guides
+
+- [Edge cases](docs/edge-cases.md) — what happens when an upload does not go to plan, and every reason code.
+
 ### Recipes
 
+- [Choose an upload mode](docs/recipes/choose-an-upload-mode.md) — server, chunked, direct and batch, with examples.
+- [Upload from an API client](docs/recipes/headless-api.md) — token authentication and curl.
+- [Attach uploads to your records](docs/recipes/attach-uploads-to-records.md) — events, validation and downloads.
+- [Limit and scan uploads](docs/recipes/limit-and-scan-uploads.md) — quotas, scanners and alerts.
+- [Process images after upload](docs/recipes/process-images.md) — thumbnails and location data.
 - [Upload directly to S3](docs/recipes/upload-directly-to-s3.md) — bucket setup and the component.
 
 ## Stability
