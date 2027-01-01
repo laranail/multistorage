@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2] - 2027-01-01
+
+### Added
+
+- `ChunkedUpload`: resumable uploads in small requests to any disk, with routes, `uploader.chunked()`
+  and `mode="chunked"` on the component.
+- Batches: `Uploader::storeMany()`, the `uploads/batch` route and `uploader.addAll()`.
+- `UploadStarted`, `UploadRefused` and `UploadAborted` events, and optional mail alerts for refusals.
+- `laranail::multistorage.prune-uploads` removes abandoned chunked and direct uploads.
+- `UploadProfile::queued()` verifies direct and chunked uploads in a job, so large files are not bound by the
+  request timeout. `complete` answers 202 until it finishes; `uploader.js` waits by itself.
+  `illuminate/bus`, `illuminate/console`, `illuminate/notifications` and `illuminate/queue` are
+  declared in `require`.
+
+### Fixed
+
+- An upload cancelled while it is being completed is no longer accepted.
+- A config file published by an earlier release no longer makes newer profile settings "unknown".
+
 ## [0.1.1] - 2027-01-01
 
 ### Security

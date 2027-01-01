@@ -13,12 +13,17 @@ use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Container\Container;
 use Simtabi\Laranail\MultiStorage\MultiStorage;
 use Simtabi\Laranail\MultiStorage\Support\SealedToken;
+use Simtabi\Laranail\MultiStorage\Events\UploadAborted;
+use Simtabi\Laranail\MultiStorage\Events\UploadRefused;
+use Simtabi\Laranail\MultiStorage\Events\UploadStarted;
 use Simtabi\Laranail\MultiStorage\Contracts\FileScanner;
 use Simtabi\Laranail\MultiStorage\Contracts\UploadQuota;
 use Simtabi\Laranail\MultiStorage\Events\UploadCompleted;
 use Simtabi\Laranail\MultiStorage\Exceptions\UploadRejected;
+use Simtabi\Laranail\MultiStorage\Contracts\VerifiableUpload;
 use Simtabi\Laranail\MultiStorage\Contracts\SupportsDirectUpload;
 use Simtabi\Laranail\MultiStorage\Exceptions\MultiStorageException;
+use Simtabi\Laranail\MultiStorage\Uploads\Concerns\VerifiesInBackground;
 
 /**
  * The server side of an S3 multipart upload whose bytes go straight from the client to the bucket.
@@ -30,8 +35,10 @@ use Simtabi\Laranail\MultiStorage\Exceptions\MultiStorageException;
  *
  * All state is in the upload token, so there is no table to migrate.
  */
-final readonly class DirectUpload
+final readonly class DirectUpload implements VerifiableUpload
 {
+    use VerifiesInBackground;
+
     public const int MAX_PARTS = 10000;
 
     public const int SIGN_BATCH = 100;
@@ -54,49 +61,13 @@ final readonly class DirectUpload
      */
     public function create(string $grant, string $name, int $size, string $mime, int|string|null $userId = null): array
     {
-        $data = $this->tokens->open('grant', $grant, $userId);
-        $profile = UploadProfile::fromArray($data['profile']);
-        $name = $this->inspector->declared($profile, $name, $size, $mime);
-        $this->checkQuota($userId, $size);
-
-        if ($profile->maxFiles !== null && ! $this->slots->available($data['id'], $profile->maxFiles)) {
-            throw new UploadRejected('files', 'No more files can be uploaded here.', 403);
-        }
-
-        $mime = $this->inspector->canonical($mime, $name);
-
-        $disk = $profile->disk ?? (string) config('laranail.multistorage.services.default', 'local');
-        $service = $this->service($disk);
-
-        $path = ltrim($profile->folder . '/' . Str::uuid() . '.' . $this->inspector->extensionFor($mime, $name), '/');
-
-        // A grant can only have as many uploads unfinished as it may have files.
-        if ($profile->maxFiles !== null) {
-            $this->slots->take("pending:{$data['id']}", $profile->maxFiles, $path, $profile->ttl * 2);
-        }
-
         try {
-            $id = (string) $service->multipartClient()->createMultipartUpload([
-                'Bucket'             => $service->bucket(),
-                'Key'                => $service->objectKey(self::PENDING . $path),
-                'ContentType'        => $mime,
-                'ContentDisposition' => 'attachment',
-            ])['UploadId'];
-        } catch (Throwable $e) {
-            $this->releasePending($profile, $data['id'], $path);
+            return $this->start($grant, $name, $size, $mime, $userId);
+        } catch (UploadRejected $e) {
+            $this->refused($e, $name, $userId);
 
             throw $e;
         }
-
-        $partSize = max($profile->partSize, (int) ceil($size / self::MAX_PARTS));
-        $upload = compact('disk', 'path', 'id', 'name', 'size', 'mime', 'partSize') + ['profile' => $profile->toArray(), 'grant' => $data['id']];
-
-        return [
-            'upload'      => $this->tokens->seal('upload', $upload, $userId, $profile->ttl),
-            'partSize'    => $partSize,
-            'parts'       => (int) ceil($size / $partSize),
-            'concurrency' => $profile->concurrency,
-        ];
     }
 
     /**
@@ -187,9 +158,21 @@ final readonly class DirectUpload
             if ($e->reason !== 'incomplete') {
                 $client->deleteObject($pending);
                 $this->releasePending($profile, $u['grant'], $u['path']);
+                $this->refused($e, $u['name'], $userId);
             }
 
             throw $e;
+        }
+
+        if ($this->cache->has('laranail-multistorage:cancelled:' . $u['id'])) {
+            $client->deleteObject($pending);
+
+            // verify() has just counted it.
+            if ($profile->maxFiles !== null) {
+                $this->slots->release($u['grant'], $profile->maxFiles, $u['path']);
+            }
+
+            throw new UploadRejected('gone', 'This upload was cancelled.', 409);
         }
 
         $client->copy($pending['Bucket'], $pending['Key'], $final['Bucket'], $final['Key'], 'private');
@@ -215,7 +198,73 @@ final readonly class DirectUpload
             $client->deleteObject($pending);
         }
 
+        // Tells a job that is still verifying not to accept the file.
+        $this->cache->put('laranail-multistorage:cancelled:' . $u['id'], true, $profile->ttl);
         $this->releasePending($profile, $u['grant'], $u['path']);
+        $this->events->dispatch(new UploadAborted($u['name'], $userId === null ? null : (string) $userId));
+    }
+
+    /** @return array{upload: string, partSize: int, parts: int, concurrency: int} */
+    private function start(string $grant, string $name, int $size, string $mime, int|string|null $userId): array
+    {
+        $data = $this->tokens->open('grant', $grant, $userId);
+        $profile = UploadProfile::fromArray($data['profile']);
+        $name = $this->inspector->declared($profile, $name, $size, $mime);
+        $this->checkQuota($userId, $size);
+
+        if ($profile->maxFiles !== null && ! $this->slots->available($data['id'], $profile->maxFiles)) {
+            throw new UploadRejected('files', 'No more files can be uploaded here.', 403);
+        }
+
+        $mime = $this->inspector->canonical($mime, $name);
+
+        $disk = $profile->disk ?? (string) config('laranail.multistorage.services.default', 'local');
+        $service = $this->service($disk);
+
+        $path = ltrim($profile->folder . '/' . Str::uuid() . '.' . $this->inspector->extensionFor($mime, $name), '/');
+
+        // A grant can only have as many uploads unfinished as it may have files.
+        if ($profile->maxFiles !== null) {
+            $this->slots->take("pending:{$data['id']}", $profile->maxFiles, $path, $profile->ttl * 2);
+        }
+
+        try {
+            $id = (string) $service->multipartClient()->createMultipartUpload([
+                'Bucket'             => $service->bucket(),
+                'Key'                => $service->objectKey(self::PENDING . $path),
+                'ContentType'        => $mime,
+                'ContentDisposition' => 'attachment',
+            ])['UploadId'];
+        } catch (Throwable $e) {
+            $this->releasePending($profile, $data['id'], $path);
+
+            throw $e;
+        }
+
+        $partSize = max($profile->partSize, (int) ceil($size / self::MAX_PARTS));
+        $upload = compact('disk', 'path', 'id', 'name', 'size', 'mime', 'partSize') + ['profile' => $profile->toArray(), 'grant' => $data['id']];
+
+        $this->events->dispatch(new UploadStarted($disk, $name, $size, $userId === null ? null : (string) $userId));
+
+        return [
+            'upload'      => $this->tokens->seal('upload', $upload, $userId, $profile->ttl),
+            'partSize'    => $partSize,
+            'parts'       => (int) ceil($size / $partSize),
+            'concurrency' => $profile->concurrency,
+        ];
+    }
+
+    private function refused(UploadRejected $e, string $name, int|string|null $userId): void
+    {
+        $this->events->dispatch(new UploadRefused($e->reason, $e->getMessage(), $name, $userId === null ? null : (string) $userId));
+    }
+
+    /** @return array{array<string, mixed>, UploadProfile} */
+    private function ticket(string $upload, int|string|null $userId): array
+    {
+        $u = $this->tokens->open('upload', $upload, $userId);
+
+        return [$u, UploadProfile::fromArray($u['profile'])];
     }
 
     private function report(StoredFile $file, int|string|null $userId): StoredFile

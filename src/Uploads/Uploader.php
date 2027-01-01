@@ -10,6 +10,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Container\Container;
 use Simtabi\Laranail\MultiStorage\MultiStorage;
+use Simtabi\Laranail\MultiStorage\Events\UploadRefused;
 use Simtabi\Laranail\MultiStorage\Contracts\FileScanner;
 use Simtabi\Laranail\MultiStorage\Contracts\UploadQuota;
 use Simtabi\Laranail\MultiStorage\Events\UploadCompleted;
@@ -82,6 +83,41 @@ final class Uploader
      * @throws UploadRejected
      */
     public function store(UploadedFile|string $file, ?string $name = null): StoredFile
+    {
+        try {
+            return $this->write($file, $name);
+        } catch (UploadRejected $e) {
+            $given = $name ?? ($file instanceof UploadedFile ? $file->getClientOriginalName() : basename($file));
+            $this->events->dispatch(new UploadRefused($e->reason, $e->getMessage(), $given, $this->userId));
+
+            throw $e;
+        }
+    }
+
+    /**
+     * store() for several files. One refused file does not stop the others; any other failure does.
+     *
+     * @param iterable<UploadedFile|string> $files
+     *
+     * @return array{stored: list<StoredFile>, refused: list<array{name: string, reason: string, message: string}>}
+     */
+    public function storeMany(iterable $files): array
+    {
+        $stored = $refused = [];
+
+        foreach ($files as $file) {
+            try {
+                $stored[] = $this->store($file);
+            } catch (UploadRejected $e) {
+                $name = $file instanceof UploadedFile ? $file->getClientOriginalName() : basename($file);
+                $refused[] = ['name' => $name, 'reason' => $e->reason, 'message' => $e->getMessage()];
+            }
+        }
+
+        return ['stored' => $stored, 'refused' => $refused];
+    }
+
+    private function write(UploadedFile|string $file, ?string $name): StoredFile
     {
         $profile = $this->profile ?? UploadProfile::make();
 

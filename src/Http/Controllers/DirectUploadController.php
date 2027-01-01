@@ -39,7 +39,12 @@ final readonly class DirectUploadController
 
     public function complete(GrantedRequest $request): JsonResponse
     {
-        return new JsonResponse($this->uploads->complete($request->string('token')->toString(), $request->user()?->getAuthIdentifier())->toArray());
+        $file = $this->uploads->finish($request->string('token')->toString(), $request->user()?->getAuthIdentifier());
+
+        // 202: a queued job is still verifying; ask again.
+        return $file === null
+            ? new JsonResponse(['status' => 'verifying', 'retryAfter' => 2], 202)
+            : new JsonResponse($file->toArray());
     }
 
     public function abort(GrantedRequest $request): JsonResponse

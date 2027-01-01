@@ -52,6 +52,21 @@ await new Downloader(url).onProgress(({ loaded, total }) => {}).expectSha256(has
 
 `blob()` returns the data, `toWritable(stream)` streams to a File System Access handle without holding the file in memory, and `cancel()` stops it. A dropped connection resumes from the last byte if the file is unchanged. Compressed responses cannot resume.
 
+## Chunked mode
+
+`uploader.chunked()` sends pieces through your application, for any disk. It resumes after a reload like direct mode, and the component takes `mode="chunked"`.
+
+## Batches
+
+```js
+const batch = new Uploader('/laranail/multistorage').grant(token).addAll(input.files);
+batch.on('progress', ({ percent }) => (bar.value = percent));
+
+const { stored, failed } = await batch.start({ parallel: 3 });   // failed: [{ file, error }]
+```
+
+`batch.pause()`, `resume()` and `cancel()` apply to every file. Other events get the upload as a second argument.
+
 ---
 
 [← Docs index](../../README.md#documentation)

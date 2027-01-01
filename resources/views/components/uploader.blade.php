@@ -18,7 +18,7 @@
     $settings = [
         'endpoint' => $endpoint ?? url((string) config('laranail.multistorage.http.prefix')),
         'token'    => $tokens->grant($profile, auth()->id()),
-        'mode'     => $mode === 'server' ? 'server' : 'direct',
+        'mode'     => in_array($mode, ['server', 'chunked'], true) ? $mode : 'direct',
         'name'     => $name . ($multiple ? '[]' : ''),
         'multiple' => (bool) $multiple,
         'maxFiles' => $multiple ? $profile->maxFiles : 1,

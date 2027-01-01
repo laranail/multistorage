@@ -13,6 +13,7 @@ export function mount(root) {
     const uploader = new Uploader(settings.endpoint)
         .grant(settings.token).maxSize(settings.maxSize).scope(settings.scope);
     if (settings.mode === 'server') uploader.server();
+    if (settings.mode === 'chunked') uploader.chunked();
 
     let count = 0;
     const pending = new Set();
@@ -55,6 +56,7 @@ export function mount(root) {
 
         upload
             .on('progress', ({ percent }) => { progress.value = percent; })
+            .on('verifying', () => { status.textContent = `Checking ${file.name}…`; })
             .on('state', (state) => {
                 toggle.textContent = { paused: 'Resume', failed: 'Retry' }[state] ?? 'Pause';
                 toggle.hidden = state === 'done' || state === 'cancelled' || (settings.mode === 'server' && state === 'uploading');

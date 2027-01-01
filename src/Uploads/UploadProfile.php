@@ -38,7 +38,13 @@ final readonly class UploadProfile
         public string $visibility,
         public bool $checksum,
         public ?int $maxFiles,
+        public bool $queued,
+        public int $chunkSize,
     ) {
+        if ($chunkSize < 65536 || $chunkSize > 104857600) {
+            throw new InvalidArgumentException('The chunk size must be between 64 KiB and 100 MiB.');
+        }
+
         if ($maxFiles !== null && ($maxFiles < 1 || $maxFiles > 1000)) {
             throw new InvalidArgumentException('maxFiles is 1-1000, or null for no limit.');
         }
@@ -83,7 +89,8 @@ final readonly class UploadProfile
     public static function fromArray(array $values): self
     {
         $defaults = (array) config('laranail.multistorage.uploads.defaults', []);
-        $unknown = array_diff(array_keys($values), array_keys($defaults));
+        // The class's own settings too, so a config file published by an earlier release still works.
+        $unknown = array_diff(array_keys($values), array_keys($defaults), array_keys(get_class_vars(self::class)));
 
         if ($unknown !== []) {
             throw new InvalidArgumentException('Unknown upload profile keys: ' . implode(', ', $unknown));
@@ -107,6 +114,8 @@ final readonly class UploadProfile
             visibility: (string) $all['visibility'],
             checksum: (bool) $all['checksum'],
             maxFiles: isset($all['maxFiles']) ? (int) $all['maxFiles'] : null,
+            queued: (bool) ($all['queued'] ?? false),
+            chunkSize: (int) ($all['chunkSize'] ?? 2 * 1024 * 1024),
         );
     }
 
@@ -190,6 +199,18 @@ final readonly class UploadProfile
     public function maxFiles(?int $files): self
     {
         return $this->with('maxFiles', $files);
+    }
+
+    /** Verify direct uploads in a queued job, so large files are not bound by the request timeout. */
+    public function queued(bool $on = true): self
+    {
+        return $this->with('queued', $on);
+    }
+
+    /** Chunked uploads only. Keep it within PHP's upload_max_filesize. */
+    public function chunkSize(int $bytes): self
+    {
+        return $this->with('chunkSize', $bytes);
     }
 
     private function with(string $key, mixed $value): self

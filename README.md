@@ -65,7 +65,8 @@ Full documentation is at **[opensource.simtabi.com/documentation/laranail/multis
 
 ### Reference
 
-- [Uploads](docs/tools/uploads.md) — profiles, validation, server and direct multipart uploads.
+- [Uploads](docs/tools/uploads.md) — profiles, validation, server, chunked, batch and direct multipart uploads.
+- [Events, alerts and cleanup](docs/tools/events.md) — events, notifications, queued work and pruning.
 - [Downloads](docs/tools/downloads.md) — safe streaming, ranges and expiring links.
 - [HTTP API](docs/tools/http-api.md) — the optional JSON routes and grants.
 - [JavaScript clients](docs/tools/javascript.md) — headless uploader, downloader and the Blade component.
