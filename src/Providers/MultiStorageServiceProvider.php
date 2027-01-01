@@ -7,6 +7,8 @@ namespace Simtabi\Laranail\MultiStorage\Providers;
 use Override;
 use Simtabi\Laranail\Package\Tools\Package;
 use Simtabi\Laranail\MultiStorage\MultiStorage;
+use Simtabi\Laranail\MultiStorage\Contracts\FileScanner;
+use Simtabi\Laranail\MultiStorage\Uploads\ClamAvScanner;
 use Simtabi\Laranail\MultiStorage\Support\TinifyCompressor;
 use Simtabi\Laranail\MultiStorage\Contracts\ImageCompressor;
 use Simtabi\Laranail\MultiStorage\Contracts\MultiStorageInterface;
@@ -37,6 +39,13 @@ final class MultiStorageServiceProvider extends PackageServiceProvider
     #[Override]
     public function packageBooted(): void
     {
+        $clamav = (array) $this->app['config']->get('laranail.multistorage.uploads.clamav');
+
+        // An application's own scanner wins.
+        if (! empty($clamav['address']) && ! $this->app->bound(FileScanner::class)) {
+            $this->app->bind(FileScanner::class, static fn (): FileScanner => new ClamAvScanner((string) $clamav['address'], (float) ($clamav['timeout'] ?? 30)));
+        }
+
         if ($this->app->runningInConsole()) {
             $this->publishes(
                 [dirname(__DIR__, 2) . '/resources/assets' => public_path('vendor/laranail/multistorage/assets')],

@@ -37,7 +37,12 @@ final readonly class UploadProfile
         public int $maxImagePixels,
         public string $visibility,
         public bool $checksum,
+        public ?int $maxFiles,
     ) {
+        if ($maxFiles !== null && ($maxFiles < 1 || $maxFiles > 1000)) {
+            throw new InvalidArgumentException('maxFiles is 1-1000, or null for no limit.');
+        }
+
         if ($allowedMimeTypes === []) {
             throw new InvalidArgumentException('An upload profile needs at least one allowed MIME type.');
         }
@@ -101,6 +106,7 @@ final readonly class UploadProfile
             maxImagePixels: (int) $all['maxImagePixels'],
             visibility: (string) $all['visibility'],
             checksum: (bool) $all['checksum'],
+            maxFiles: isset($all['maxFiles']) ? (int) $all['maxFiles'] : null,
         );
     }
 
@@ -178,6 +184,12 @@ final readonly class UploadProfile
     public function withChecksum(bool $on = true): self
     {
         return $this->with('checksum', $on);
+    }
+
+    /** How many files one grant may have accepted. Null is no limit. */
+    public function maxFiles(?int $files): self
+    {
+        return $this->with('maxFiles', $files);
     }
 
     private function with(string $key, mixed $value): self

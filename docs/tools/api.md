@@ -65,6 +65,10 @@ $storage->delete('avatar.png');
 it is written; other content is written unchanged. The default compressor is TinyPNG, keyed by
 `tinify_key`. Bind your own `Simtabi\Laranail\MultiStorage\Contracts\ImageCompressor` to use another.
 
+## Errors
+
+Every operation raises `Exceptions\MultiStorageException`. A failure from the disk itself is a `FileOperationFailed`, with the disk's exception as `getPrevious()`. It also implements Flysystem's `FilesystemException`; code catching a narrower Flysystem class such as `UnableToReadFile` should catch `FileOperationFailed` instead.
+
 ---
 
 [← Docs index](../../README.md#documentation)

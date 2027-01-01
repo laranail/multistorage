@@ -20,7 +20,7 @@ Needs the [HTTP API](http-api.md).
 </x-laranail-multistorage::uploader>
 ```
 
-Each verified file adds a hidden input holding its storage path. Treat a submitted path as untrusted: accept only paths you recorded from `UploadCompleted` for that user. `mode="server"` uploads through the application for disks without multipart. `endpoint` and `nonce` are optional. It emits `laranail-multistorage:uploaded`, `:failed` and `:removed`. `max-files` is a convenience, not a server limit. Markup added after page load needs `mount(element)` from `component.js`.
+Each verified file adds a hidden input holding its storage path. Treat a submitted path as untrusted: accept only paths you recorded from `UploadCompleted` for that user. `mode="server"` uploads through the application for disks without multipart. `endpoint` and `nonce` are optional. It emits `laranail-multistorage:uploaded`, `:failed` and `:removed`. With `multiple`, `max-files` is also enforced by the server; a single-file field keeps the profile's `maxFiles`. Markup added after page load needs `mount(element)` from `component.js`.
 
 ## Uploader
 
@@ -37,7 +37,7 @@ const upload = uploader.add(file)
     .on('progress', ({ percent }) => {})
     .on('state', (state) => {});   // uploading, paused, done, failed, cancelled
 
-const stored = await upload.start();   // upload.pause(), upload.resume(), upload.cancel()
+const stored = await upload.start();   // stays pending across upload.pause() and upload.resume()
 ```
 
 It retries network errors, 429, 5xx and expired signatures with backoff, waits while offline, and resumes after a reload by sending only the missing parts. The resume ticket is kept in `localStorage`; use `.storage(null)` to keep none. `.server()` switches to the single-request route, which cannot resume.

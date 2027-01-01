@@ -7,6 +7,7 @@ namespace Simtabi\Laranail\MultiStorage\Uploads;
 use Aws\S3\S3Client;
 use Illuminate\Support\Str;
 use Aws\S3\Exception\S3Exception;
+use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Container\Container;
 use Simtabi\Laranail\MultiStorage\MultiStorage;
@@ -36,6 +37,8 @@ final readonly class DirectUpload
         private SealedToken $tokens,
         private Dispatcher $events,
         private Container $container,
+        private FileSlots $slots,
+        private Repository $cache,
     ) {}
 
     /**
@@ -47,6 +50,11 @@ final readonly class DirectUpload
         $profile = UploadProfile::fromArray($data['profile']);
         $name = $this->inspector->declared($profile, $name, $size, $mime);
         $this->checkQuota($userId, $size);
+
+        if ($profile->maxFiles !== null && ! $this->slots->available($data['id'], $profile->maxFiles)) {
+            throw new UploadRejected('files', 'No more files can be uploaded here.', 403);
+        }
+
         $mime = $this->inspector->canonical($mime, $name);
 
         $disk = $profile->disk ?? (string) config('laranail.multistorage.services.default', 'local');
@@ -64,7 +72,7 @@ final readonly class DirectUpload
         ])['UploadId'];
 
         $partSize = max($profile->partSize, (int) ceil($size / self::MAX_PARTS));
-        $upload = compact('disk', 'path', 'id', 'name', 'size', 'mime', 'partSize') + ['profile' => $profile->toArray()];
+        $upload = compact('disk', 'path', 'id', 'name', 'size', 'mime', 'partSize') + ['profile' => $profile->toArray(), 'grant' => $data['id']];
 
         return [
             'upload'      => $this->tokens->seal('upload', $upload, $userId, $profile->ttl),
@@ -147,7 +155,7 @@ final readonly class DirectUpload
         }
 
         try {
-            $file = $this->verify($client, $target, $u, $profile, $userId, $parts !== null);
+            $file = $this->verify($client, $target, $u, $profile, $userId);
         } catch (UploadRejected $e) {
             $client->deleteObject($target);
 
@@ -241,7 +249,7 @@ final readonly class DirectUpload
         }
     }
 
-    private function verify(S3Client $client, array $target, array $u, UploadProfile $profile, int|string|null $userId, bool $firstTime): StoredFile
+    private function verify(S3Client $client, array $target, array $u, UploadProfile $profile, int|string|null $userId): StoredFile
     {
         $size = (int) $client->headObject($target)['ContentLength'];
 
@@ -258,7 +266,9 @@ final readonly class DirectUpload
         }
 
         // A repeated "complete" must not count an accepted file against the quota and delete it.
-        if ($firstTime) {
+        $accepted = 'laranail-multistorage:accepted:' . $u['id'];
+
+        if (! $this->cache->has($accepted)) {
             $this->checkQuota($userId, $size);
         }
 
@@ -284,6 +294,13 @@ final readonly class DirectUpload
                 fclose($copy);
             }
         }
+
+        // Last, so a file that failed any other check never uses up the grant.
+        if ($profile->maxFiles !== null) {
+            $this->slots->take($u['grant'], $profile->maxFiles, $u['path'], $profile->ttl * 2);
+        }
+
+        $this->cache->put($accepted, true, $profile->ttl * 2);
 
         return new StoredFile($u['disk'], $u['path'], $u['name'], $size, $type['mime'], $checksum);
     }

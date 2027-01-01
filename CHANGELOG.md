@@ -19,11 +19,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Behaviour change:** `delete`, `retrieve`, `exists`, `copy`, `move`, `copyTo`, `url`,
+  `temporaryUrl` and `fetchFileInfo` raise `FileOperationFailed`, a `MultiStorageException` that is
+  also a Flysystem `FilesystemException`. Code catching a narrower Flysystem class must change.
+- A paused JavaScript upload keeps `start()` pending instead of rejecting it, and stops even with
+  a transport that ignores the abort signal.
 - OneDrive rebuilds its client when the access token is renewed, so long-running workers no longer
   fail once the first token expires.
 
 ### Added
 
+- A server-side file limit per grant: the `maxFiles` profile setting, 20 by default.
+- `ClamAvScanner`, turned on by `LARANAIL_MULTISTORAGE_CLAMAV`.
 - `UploadProfile`, a fluent and immutable description of what an upload may be, with safe defaults
   under `uploads.defaults`.
 - `Uploader` (through the application, any disk) and `DirectUpload` (S3 multipart straight to the

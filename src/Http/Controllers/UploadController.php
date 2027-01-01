@@ -25,6 +25,7 @@ final readonly class UploadController
         $file = $this->uploader
             ->using(UploadProfile::fromArray($grant['profile']))
             ->forUser($userId)
+            ->under($grant['id'] ?? null)
             ->expectSha256($request->filled('sha256') ? $request->string('sha256')->toString() : null)
             ->store($request->file('file'));
 

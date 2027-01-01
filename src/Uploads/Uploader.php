@@ -31,11 +31,14 @@ final class Uploader
 
     private ?string $sha256 = null;
 
+    private ?string $grant = null;
+
     public function __construct(
         private readonly MultiStorage $storage,
         private readonly FileInspector $inspector,
         private readonly Dispatcher $events,
         private readonly Container $container,
+        private readonly FileSlots $slots,
     ) {}
 
     public function using(UploadProfile $profile): self
@@ -50,6 +53,15 @@ final class Uploader
     {
         $clone = clone $this;
         $clone->userId = $userId === null ? null : (string) $userId;
+
+        return $clone;
+    }
+
+    /** Count the file against the profile's maxFiles under this id, normally a grant's. */
+    public function under(?string $grantId): self
+    {
+        $clone = clone $this;
+        $clone->grant = $grantId;
 
         return $clone;
     }
@@ -100,7 +112,15 @@ final class Uploader
             $this->container->make(UploadQuota::class)->check($this->userId, $size);
         }
 
+        $path = ltrim($profile->folder . '/' . Str::uuid() . '.' . $type['extension'], '/');
+        $limited = $this->grant !== null && $profile->maxFiles !== null;
+
+        if ($limited) {
+            $this->slots->take($this->grant, $profile->maxFiles, $path, $profile->ttl * 2);
+        }
+
         $stream = fopen($source, 'rb');
+        $written = false;
 
         try {
             if ($this->container->bound(FileScanner::class)) {
@@ -109,7 +129,6 @@ final class Uploader
             }
 
             $service = $profile->disk === null ? $this->storage->getService() : $this->storage->disk($profile->disk);
-            $path = ltrim($profile->folder . '/' . Str::uuid() . '.' . $type['extension'], '/');
             // Written with the visibility, so a private file is never public on a public disk.
             $written = $service->filesystem()->put($service->path($path), $stream, ['visibility' => $profile->visibility]);
         } catch (MultiStorageException $e) {
@@ -119,6 +138,11 @@ final class Uploader
         } finally {
             if (is_resource($stream)) {
                 fclose($stream);
+            }
+
+            // A file that was never written does not use up the grant.
+            if ($limited && $written === false) {
+                $this->slots->release($this->grant, $profile->maxFiles, $path);
             }
         }
 

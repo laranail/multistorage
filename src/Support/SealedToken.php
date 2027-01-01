@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\MultiStorage\Support;
 
+use Illuminate\Support\Str;
 use Illuminate\Support\Carbon;
 use Illuminate\Contracts\Encryption\Encrypter;
 use Illuminate\Contracts\Encryption\DecryptException;
@@ -23,7 +24,7 @@ final readonly class SealedToken
     /** Permission to upload within a profile. Issue it from code that has already authorised the user. */
     public function grant(UploadProfile $profile, int|string|null $userId = null): string
     {
-        return $this->seal('grant', ['profile' => $profile->toArray()], $userId, $profile->ttl);
+        return $this->seal('grant', ['profile' => $profile->toArray(), 'id' => Str::uuid()->toString()], $userId, $profile->ttl);
     }
 
     /** @param array<string, mixed> $data */

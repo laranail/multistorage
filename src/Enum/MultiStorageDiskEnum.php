@@ -88,5 +88,10 @@ enum MultiStorageDiskEnum: string
         };
     }
 
+    /**
+     * Does nothing.
+     *
+     * @deprecated since the next release; nothing calls it. It may be removed in 1.0.
+     */
     public function test() {}
 }

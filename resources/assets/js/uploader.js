@@ -82,6 +82,8 @@ class Upload {
     #ticket = null;
     #loaded = new Map();
     #stopped = null;
+    #paused = null;
+    #wake = null;
 
     constructor(base, options, file) {
         this.base = base;
@@ -97,23 +99,28 @@ class Upload {
 
     #state(state) { this.state = state; this.#emit('state', state); }
 
-    /** Resolves with the stored file. Calling it again while running returns the same promise. */
+    /**
+     * Resolves with the stored file, also across pause() and resume(); rejects on failure or cancel().
+     * Calling it again while running returns the same promise.
+     */
     start() {
         if (this.result) return Promise.resolve(this.result);
         if (this.state === 'cancelled') return Promise.reject(new UploadError('This upload was cancelled.', 'aborted'));
 
-        return (this.#running ??= this.#run().finally(() => { this.#running = null; }));
+        return (this.#running ??= this.#drive().finally(() => { this.#running = null; }));
     }
 
     pause() {
         if (this.state !== 'uploading') return;
         this.#stopped = 'paused';
+        this.#paused = new Promise((resolve) => { this.#wake = resolve; });
         this.#controller?.abort();
         this.#state('paused');
     }
 
-    async resume() {
-        if (this.#running) await this.#running.catch(() => {});
+    /** Continues a paused upload, or retries a failed one. Returns the same result as start(). */
+    resume() {
+        this.#wake?.();
 
         return this.start();
     }
@@ -123,11 +130,28 @@ class Upload {
         this.#stopped = 'cancelled';
         this.#controller?.abort();
         this.#state('cancelled');
+        this.#wake?.();
         await this.#running?.catch(() => {});
         if (this.#ticket) {
             await this.#api('uploads/direct/abort', { token: this.#ticket.upload }, { signal: undefined }).catch(() => {});
         }
         this.#forget();
+    }
+
+    /** One run per start, and another after each pause. */
+    async #drive() {
+        for (;;) {
+            try {
+                return await this.#run();
+            } catch (error) {
+                if (!this.#paused) throw error;
+                await this.#paused;
+                this.#paused = this.#wake = null;
+                if (this.state === 'cancelled') throw new UploadError('This upload was cancelled.', 'aborted');
+            } finally {
+                if (this.result) this.#paused = this.#wake = null;
+            }
+        }
     }
 
     async #run() {
@@ -241,12 +265,16 @@ class Upload {
             return signed.get(n);
         };
 
+        const { signal } = this.#controller;
         const worker = async () => {
             for (let n = queue.shift(); n !== undefined; n = queue.shift()) {
+                // A transport that ignores the signal must still stop at pause or cancel.
+                if (signal.aborted) throw new UploadError('Stopped.', 'aborted');
                 await this.#part(url, signed, n, (n - 1) * partSize, size(n));
             }
         };
         await Promise.all(Array.from({ length: Math.min(workers, queue.length) }, worker));
+        if (signal.aborted) throw new UploadError('Stopped.', 'aborted');
 
         return this.#api('uploads/direct/complete', { token: upload });
     }

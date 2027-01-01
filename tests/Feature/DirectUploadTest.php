@@ -124,6 +124,11 @@ final class DirectUploadTest extends TestCase
     public function test_a_repeated_complete_does_not_recheck_the_quota(): void
     {
         $started = $this->start();
+        $this->queueParts([self::PART, 100]);
+        $this->queue('CompleteMultipartUpload');
+        $this->queue('HeadObject', ['ContentLength' => self::SIZE]);
+        $this->queue('GetObject', ['Body' => Utils::streamFor('plain text body')]);
+        $this->direct()->complete($started['upload'], 5);
         $this->app->instance(UploadQuota::class, new class implements UploadQuota
         {
             public function check(?string $userId, int $bytes): void

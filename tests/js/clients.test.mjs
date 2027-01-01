@@ -125,3 +125,20 @@ test('a download with the wrong checksum or a refusal fails', async () => {
     await assert.rejects(new Downloader('/d').fetcher(answer).expectSha256('0'.repeat(64)).blob(), /checksum/);
     await assert.rejects(new Downloader('/d').fetcher(async () => new Response('', { status: 403 })).blob(), /403/);
 });
+
+test('start() stays pending across pause and resume', async () => {
+    const s = server();
+    const upload = s.uploader.concurrency(1).add(file());
+    let paused = false;
+    let settled = false;
+    upload.on('progress', ({ loaded }) => { if (!paused && loaded >= 4) { paused = true; upload.pause(); } });
+    const running = upload.start().finally(() => { settled = true; });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    assert.equal(upload.state, 'paused');
+    assert.equal(settled, false);
+
+    upload.resume();
+    assert.equal((await running).path, 'uploads/x.txt');
+    assert.equal(upload.state, 'done');
+});

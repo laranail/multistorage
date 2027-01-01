@@ -9,6 +9,11 @@
 ])
 @inject('tokens', 'Simtabi\Laranail\MultiStorage\Support\SealedToken')
 @php
+    // With several files the limit is enforced by the server too. A single-file field keeps the
+    // profile's own limit, so removing a file and choosing another still works.
+    if ($multiple) {
+        $profile = $profile->maxFiles(min((int) $maxFiles, $profile->maxFiles ?? (int) $maxFiles));
+    }
     $id = 'laranail-multistorage-' . bin2hex(random_bytes(6));
     $settings = [
         'endpoint' => $endpoint ?? url((string) config('laranail.multistorage.http.prefix')),
@@ -16,7 +21,7 @@
         'mode'     => $mode === 'server' ? 'server' : 'direct',
         'name'     => $name . ($multiple ? '[]' : ''),
         'multiple' => (bool) $multiple,
-        'maxFiles' => $multiple ? (int) $maxFiles : 1,
+        'maxFiles' => $multiple ? $profile->maxFiles : 1,
         'maxSize'  => $profile->maxSize,
         'scope'    => hash('xxh128', $name . json_encode($profile->toArray())),
     ];

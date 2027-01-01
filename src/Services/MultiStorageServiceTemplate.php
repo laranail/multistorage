@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\MultiStorage\Services;
 
 use finfo;
+use Closure;
 use Exception;
 use Throwable;
 use SplFileInfo;
@@ -15,6 +16,7 @@ use Illuminate\Contracts\Filesystem\Filesystem;
 use Simtabi\Laranail\MultiStorage\Contracts\ImageCompressor;
 use Simtabi\Laranail\MultiStorage\Enum\MultiStorageDiskEnum;
 use Simtabi\Laranail\MultiStorage\Traits\ServiceConfigTrait;
+use Simtabi\Laranail\MultiStorage\Exceptions\FileOperationFailed;
 use Simtabi\Laranail\MultiStorage\Contracts\MultiStorageInterface;
 use Simtabi\Laranail\MultiStorage\Exceptions\MultiStorageException;
 use Illuminate\Filesystem\FilesystemAdapter as LaravelFilesystemAdapter;
@@ -156,11 +158,7 @@ abstract class MultiStorageServiceTemplate implements MultiStorageInterface
         }
 
         try {
-            $written = $this->filesystem()->put($target, $content);
-        } catch (MultiStorageException $e) {
-            throw $e;
-        } catch (Throwable $e) {
-            throw new MultiStorageException("Could not write [{$target}] to the [{$this->diskName}] disk: {$e->getMessage()}", 0, $e instanceof Exception ? $e : null);
+            $written = $this->guard('write', $target, fn () => $this->filesystem()->put($target, $content));
         } finally {
             if (is_resource($opened)) {
                 fclose($opened);
@@ -168,7 +166,7 @@ abstract class MultiStorageServiceTemplate implements MultiStorageInterface
         }
 
         if ($written === false) {
-            throw new MultiStorageException("Could not write [{$target}] to the [{$this->diskName}] disk.");
+            throw new FileOperationFailed("Could not write [{$target}] to the [{$this->diskName}] disk.");
         }
 
         return $this;
@@ -181,7 +179,8 @@ abstract class MultiStorageServiceTemplate implements MultiStorageInterface
 
     public function delete(string $path): static
     {
-        $this->filesystem()->delete($this->path($path));
+        $target = $this->path($path);
+        $this->guard('delete', $target, fn () => $this->filesystem()->delete($target));
 
         return $this;
     }
@@ -198,24 +197,28 @@ abstract class MultiStorageServiceTemplate implements MultiStorageInterface
     {
         $target = $this->path($path);
 
-        return $this->filesystem()->exists($target) ? $this->filesystem()->get($target) : null;
+        return $this->guard('read', $target, fn () => $this->filesystem()->exists($target) ? $this->filesystem()->get($target) : null);
     }
 
     public function exists(string $path): bool
     {
-        return $this->filesystem()->exists($this->path($path));
+        $target = $this->path($path);
+
+        return $this->guard('look for', $target, fn () => $this->filesystem()->exists($target));
     }
 
     public function copy(string $from, string $to): static
     {
-        $this->filesystem()->copy($this->path($from), $this->path($to));
+        [$source, $target] = [$this->path($from), $this->path($to)];
+        $this->guard('copy', $source, fn () => $this->filesystem()->copy($source, $target));
 
         return $this;
     }
 
     public function move(string $from, string $to): static
     {
-        $this->filesystem()->move($this->path($from), $this->path($to));
+        [$source, $target] = [$this->path($from), $this->path($to)];
+        $this->guard('move', $source, fn () => $this->filesystem()->move($source, $target));
 
         return $this;
     }
@@ -233,10 +236,11 @@ abstract class MultiStorageServiceTemplate implements MultiStorageInterface
             return $this;
         }
 
-        $stream = $this->filesystem()->readStream($this->path($from));
+        $source = $this->path($from);
+        $stream = $this->guard('read', $source, fn () => $this->filesystem()->readStream($source));
 
         if (! is_resource($stream)) {
-            throw new MultiStorageException("Could not read [{$this->path($from)}] from the [{$this->diskName}] disk.");
+            throw new FileOperationFailed("Could not read [{$source}] from the [{$this->diskName}] disk.");
         }
 
         try {
@@ -262,12 +266,16 @@ abstract class MultiStorageServiceTemplate implements MultiStorageInterface
 
     public function url(string $path): string
     {
-        return $this->filesystem()->url($this->path($path));
+        $target = $this->path($path);
+
+        return $this->guard('link to', $target, fn () => $this->filesystem()->url($target));
     }
 
     public function temporaryUrl(string $path, DateTimeInterface $expiration, array $options = []): string
     {
-        return $this->filesystem()->temporaryUrl($this->path($path), $expiration, $options);
+        $target = $this->path($path);
+
+        return $this->guard('link to', $target, fn () => $this->filesystem()->temporaryUrl($target, $expiration, $options));
     }
 
     /**
@@ -277,25 +285,28 @@ abstract class MultiStorageServiceTemplate implements MultiStorageInterface
     public function fetchFileInfo(string $path): array
     {
         $target = $this->path($path);
-        $disk = $this->filesystem();
 
-        if (! $disk->exists($target)) {
-            return [];
-        }
+        return $this->guard('inspect', $target, function () use ($target): array {
+            $disk = $this->filesystem();
 
-        $info = [
-            'path'          => $target,
-            'disk'          => $this->diskName,
-            'size'          => $disk->size($target),
-            'last_modified' => $disk->lastModified($target),
-            'mimetype'      => $this->attempt(fn () => $disk->mimeType($target)),
-        ];
+            if (! $disk->exists($target)) {
+                return [];
+            }
 
-        if (in_array($info['mimetype'], ['image/jpeg', 'image/tiff'], true) && function_exists('exif_read_data')) {
-            $info['exif'] = $this->exif((string) $disk->get($target));
-        }
+            $info = [
+                'path'          => $target,
+                'disk'          => $this->diskName,
+                'size'          => $disk->size($target),
+                'last_modified' => $disk->lastModified($target),
+                'mimetype'      => $this->attempt(fn () => $disk->mimeType($target)),
+            ];
 
-        return $info;
+            if (in_array($info['mimetype'], ['image/jpeg', 'image/tiff'], true) && function_exists('exif_read_data')) {
+                $info['exif'] = $this->exif((string) $disk->get($target));
+            }
+
+            return $info;
+        });
     }
 
     /**
@@ -378,6 +389,24 @@ abstract class MultiStorageServiceTemplate implements MultiStorageInterface
     {
         if (in_array('..', explode('/', str_replace('\\', '/', $path)), true)) {
             throw new MultiStorageException("The path [{$path}] leaves its folder.");
+        }
+    }
+
+    /**
+     * Every failure a disk raises reaches the caller as one of this package's exceptions.
+     *
+     * @throws MultiStorageException
+     */
+    private function guard(string $action, string $path, Closure $operation): mixed
+    {
+        $preposition = $action === 'write' ? 'to' : 'on';
+
+        try {
+            return $operation();
+        } catch (MultiStorageException $e) {
+            throw $e;
+        } catch (Throwable $e) {
+            throw new FileOperationFailed("Could not {$action} [{$path}] {$preposition} the [{$this->diskName}] disk: {$e->getMessage()}", 0, $e instanceof Exception ? $e : null);
         }
     }
 

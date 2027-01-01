@@ -39,6 +39,13 @@ return [
             'maxImagePixels' => 50_000_000,
             'visibility'     => 'private',
             'checksum'       => false,
+            'maxFiles'       => 20, // per grant, counted in the cache; null for no limit
+        ],
+        // Set an address to have every upload scanned by ClamAV: tcp://127.0.0.1:3310 or
+        // unix:///var/run/clamav/clamd.ctl. A scanner that cannot answer refuses the upload.
+        'clamav' => [
+            'address' => env('LARANAIL_MULTISTORAGE_CLAMAV'),
+            'timeout' => env('LARANAIL_MULTISTORAGE_CLAMAV_TIMEOUT', 30),
         ],
     ],
 
