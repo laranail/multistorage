@@ -61,6 +61,7 @@ export class Uploader {
 
     #set(key, value) { this.#options[key] = value; return this; }
 
+    get mode() { return this.#options.mode; }
     grant(token) { return this.#set('token', token); }
     direct() { return this.#set('mode', 'direct'); }
     server() { return this.#set('mode', 'server'); }
