@@ -40,6 +40,9 @@ export function xhrTransport({ method, url, body, headers = {}, signal, onProgre
     });
 }
 
+/** Resume tickets held by uploads running now, so the same file added twice gets two uploads. */
+const claimed = new Set();
+
 export class Uploader {
     #options = {
         mode: 'direct', token: null, concurrency: null, retries: 5, headers: () => ({}),
@@ -84,6 +87,7 @@ class Upload {
     #stopped = null;
     #paused = null;
     #wake = null;
+    #claim = null;
 
     constructor(base, options, file) {
         this.base = base;
@@ -136,6 +140,7 @@ class Upload {
             await this.#api('uploads/direct/abort', { token: this.#ticket.upload }, { signal: undefined }).catch(() => {});
         }
         this.#forget();
+        this.#release();
     }
 
     /** One run per start, and another after each pause. */
@@ -157,12 +162,14 @@ class Upload {
     async #run() {
         this.#check();
         this.#stopped = null;
+        this.#reserve();
         this.#controller = new AbortController();
         this.#state('uploading');
 
         try {
             this.result = this.options.mode === 'server' ? await this.#server() : await this.#direct();
             this.#forget();
+            this.#release();
             this.#state('done');
             this.#emit('done', this.result);
 
@@ -171,6 +178,7 @@ class Upload {
             if (!this.#stopped) {
                 this.#controller.abort();
                 if (['gone', 'expired', 'token', 'size', 'type', 'image'].includes(error.reason)) this.#forget();
+                this.#release();
                 this.#state('failed');
                 this.#emit('error', error);
             }
@@ -256,7 +264,7 @@ class Upload {
         // URLs are signed a few at a time: one request per part would run into the rate limit.
         const url = async (n) => {
             while (!signed.has(n)) {
-                signing ??= this.#api('uploads/direct/sign', { token: upload, parts: [n, ...queue.slice(0, workers * 3 - 1)] })
+                signing ??= this.#api('uploads/direct/sign', { token: upload, parts: [n, ...queue.slice(0, Math.min(workers * 3, 100) - 1)] })
                     .then(({ urls }) => { for (const [part, value] of Object.entries(urls)) signed.set(Number(part), value); })
                     .finally(() => { signing = null; });
                 await signing;
@@ -358,7 +366,19 @@ class Upload {
         this.#emit('progress', { loaded: Math.min(sum, total), total, percent: Math.floor((Math.min(sum, total) / total) * 100) });
     }
 
-    get #key() { return `laranail-multistorage:${this.base}:${this.options.scope}:${this.file.name}:${this.file.size}:${this.file.lastModified ?? 0}`; }
+    get #name() { return `laranail-multistorage:${this.base}:${this.options.scope}:${this.file.name}:${this.file.size}:${this.file.lastModified ?? 0}`; }
+
+    get #key() { return this.#claim ?? this.#name; }
+
+    #reserve() {
+        if (this.#claim) return;
+        let key = this.#name;
+        for (let n = 2; claimed.has(key); n++) key = `${this.#name}#${n}`;
+        claimed.add(key);
+        this.#claim = key;
+    }
+
+    #release() { claimed.delete(this.#claim); this.#claim = null; }
 
     #remember() { try { this.options.storage?.setItem(this.#key, JSON.stringify(this.#ticket)); } catch { /* full or blocked */ } }
 

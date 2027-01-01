@@ -44,6 +44,7 @@ export function mount(root) {
         const toggle = button('Pause', () => (upload.state === 'uploading' ? upload.pause() : run(upload.resume())));
         let value = null;
         const remove = button('Remove', async () => {
+            remove.disabled = true;
             await upload.cancel();
             pending.delete(upload);
             value?.remove();

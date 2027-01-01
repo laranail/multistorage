@@ -13,6 +13,7 @@ use Simtabi\Laranail\MultiStorage\MultiStorage;
 use Simtabi\Laranail\MultiStorage\Contracts\FileScanner;
 use Simtabi\Laranail\MultiStorage\Contracts\UploadQuota;
 use Simtabi\Laranail\MultiStorage\Events\UploadCompleted;
+use Simtabi\Laranail\MultiStorage\Enum\MultiStorageDiskEnum;
 use Simtabi\Laranail\MultiStorage\Exceptions\UploadRejected;
 use Simtabi\Laranail\MultiStorage\Exceptions\MultiStorageException;
 
@@ -119,6 +120,8 @@ final class Uploader
             $this->slots->take($this->grant, $profile->maxFiles, $path, $profile->ttl * 2);
         }
 
+        $disk = $profile->disk ?? config('laranail.multistorage.services.default', 'local');
+        $disk = $disk instanceof MultiStorageDiskEnum ? $disk->value : (string) $disk;
         $stream = fopen($source, 'rb');
         $written = false;
 
@@ -128,7 +131,8 @@ final class Uploader
                 rewind($stream);
             }
 
-            $service = $profile->disk === null ? $this->storage->getService() : $this->storage->disk($profile->disk);
+            // Always a fresh service: the shared default one may carry a folder set elsewhere.
+            $service = $this->storage->disk($disk);
             // Written with the visibility, so a private file is never public on a public disk.
             $written = $service->filesystem()->put($service->path($path), $stream, ['visibility' => $profile->visibility]);
         } catch (MultiStorageException $e) {
@@ -150,7 +154,6 @@ final class Uploader
             throw new MultiStorageException('Could not write the upload.');
         }
 
-        $disk = $profile->disk ?? (string) config('laranail.multistorage.services.default', 'local');
         $stored = new StoredFile($disk, $path, $name, $size, $type['mime'], $checksum);
 
         $this->events->dispatch(new UploadCompleted($stored, $this->userId));

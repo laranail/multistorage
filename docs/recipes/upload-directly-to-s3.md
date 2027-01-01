@@ -11,10 +11,13 @@ Send multipart uploads from the browser to the bucket. See the [Documentation in
    [{ "AllowedOrigins": ["https://app.example.com"], "AllowedMethods": ["PUT"], "AllowedHeaders": ["*"], "ExposeHeaders": ["ETag"] }]
    ```
 
-3. Have the bucket abort unfinished uploads, which otherwise stay and are billed:
+3. Have the bucket clear what was never accepted, which otherwise stays and is billed. With a disk `root`, put it before `.pending/`:
 
    ```json
-   { "Rules": [{ "ID": "abort-multipart", "Status": "Enabled", "Filter": { "Prefix": "" }, "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 2 } }] }
+   { "Rules": [
+     { "ID": "abort-multipart", "Status": "Enabled", "Filter": { "Prefix": "" }, "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 2 } },
+     { "ID": "expire-pending", "Status": "Enabled", "Filter": { "Prefix": ".pending/" }, "Expiration": { "Days": 2 } }
+   ] }
    ```
 
 4. Render the component:

@@ -221,14 +221,13 @@ final class Downloader
 
     private function send(MultiStorageServiceTemplate $service, string $target, int $start, int $end, bool $partial): void
     {
-        if ($partial && $service instanceof SupportsDirectUpload) {
-            // Ask the store for the range rather than reading and discarding everything before it.
+        if ($service instanceof SupportsDirectUpload) {
+            // Stream from the store: its filesystem would fetch the whole object before the first byte.
             $body = $service->multipartClient()->getObject([
                 'Bucket' => $service->bucket(),
                 'Key'    => $service->keyFor($target),
-                'Range'  => "bytes={$start}-{$end}",
                 '@http'  => ['stream' => true],
-            ])['Body'];
+            ] + ($partial ? ['Range' => "bytes={$start}-{$end}"] : []))['Body'];
 
             while (! $body->eof()) {
                 echo $body->read(self::CHUNK);

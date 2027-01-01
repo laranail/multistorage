@@ -142,3 +142,29 @@ test('start() stays pending across pause and resume', async () => {
     assert.equal((await running).path, 'uploads/x.txt');
     assert.equal(upload.state, 'done');
 });
+
+test('the same file added twice is two uploads', async () => {
+    const s = server();
+    const first = s.uploader.add(file());
+    const second = s.uploader.add(file());
+    await Promise.all([first.start(), second.start()]);
+
+    assert.equal(s.log.filter((p) => p === 'uploads/direct').length, 2);
+    assert.equal(s.store.size, 0);
+});
+
+test('asks for at most 100 part urls at once', async () => {
+    const asked = [];
+    const fetch = async (url, init) => {
+        const path = url.replace('/api/', '');
+        const body = JSON.parse(init.body);
+        if (path === 'uploads/direct') return json({ upload: 'u', partSize: 1, parts: 150, concurrency: 4 }, 201);
+        if (path === 'uploads/direct/sign') { asked.push(body.parts.length); return json({ urls: Object.fromEntries(body.parts.map((n) => [n, `s3:${n}`])) }); }
+        return json({ path: 'x' });
+    };
+    const big = Object.assign(new Blob(['x'.repeat(150)]), { name: 'big.txt', lastModified: 1 });
+
+    await new Uploader('/api').grant('g').concurrency(50).fetcher(fetch).transport(async () => ({ status: 200 })).storage(null).add(big).start();
+
+    assert.ok(Math.max(...asked) <= 100, String(Math.max(...asked)));
+});

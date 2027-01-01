@@ -40,7 +40,7 @@ const upload = uploader.add(file)
 const stored = await upload.start();   // stays pending across upload.pause() and upload.resume()
 ```
 
-It retries network errors, 429, 5xx and expired signatures with backoff, waits while offline, and resumes after a reload by sending only the missing parts. The resume ticket is kept in `localStorage`; use `.storage(null)` to keep none. `.server()` switches to the single-request route, which cannot resume.
+It retries network errors, 429, 5xx and expired signatures with backoff, waits while offline, and resumes after a reload by sending only the missing parts. The resume ticket is kept in `localStorage`; use `.storage(null)` to keep none. `.server()` switches to the single-request route, which is not retried and cannot resume. Set `.scope()` when the same file may be sent to different places, so a resume never picks up the other one's ticket.
 
 ## Downloader
 

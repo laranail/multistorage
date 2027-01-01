@@ -9,6 +9,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\TestWith;
+use Simtabi\Laranail\MultiStorage\MultiStorage;
 use Simtabi\Laranail\MultiStorage\Tests\TestCase;
 use Simtabi\Laranail\MultiStorage\Support\SafePath;
 use Simtabi\Laranail\MultiStorage\Uploads\Uploader;
@@ -65,6 +66,22 @@ final class UploadTest extends TestCase
 
         $this->assertSame('application/zip', $this->uploader()->store($this->file('a.zip', $zip, 'application/x-zip-compressed'))->mime);
         $this->assertSame('image/png', $this->uploader()->store($this->file('a.png', (string) base64_decode(self::PNG), 'not a type'))->mime);
+    }
+
+    public function test_comma_separated_text_is_still_a_text_file(): void
+    {
+        $stored = $this->uploader()->store($this->file('notes.txt', "a,b,c\n1,2,3\n4,5,6\n", 'text/plain'));
+
+        $this->assertSame('text/plain', $stored->mime);
+    }
+
+    public function test_a_folder_on_the_shared_service_does_not_leak_into_the_upload(): void
+    {
+        $this->app->make(MultiStorage::class)->getService()->setFolder('someone-else');
+
+        $stored = $this->uploader()->store($this->file('a.txt', 'hello', 'text/plain'));
+
+        Storage::disk('local')->assertExists($stored->path);
     }
 
     public function test_a_wildcard_never_admits_a_type_a_browser_executes(): void

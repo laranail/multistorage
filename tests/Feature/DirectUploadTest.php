@@ -17,6 +17,7 @@ use Simtabi\Laranail\MultiStorage\Tests\TestCase;
 use Simtabi\Laranail\MultiStorage\Support\SealedToken;
 use Simtabi\Laranail\MultiStorage\Downloads\Downloader;
 use Simtabi\Laranail\MultiStorage\Uploads\DirectUpload;
+use Simtabi\Laranail\MultiStorage\Contracts\FileScanner;
 use Simtabi\Laranail\MultiStorage\Contracts\UploadQuota;
 use Simtabi\Laranail\MultiStorage\Uploads\UploadProfile;
 use Simtabi\Laranail\MultiStorage\Events\UploadCompleted;
@@ -57,17 +58,18 @@ final class DirectUploadTest extends TestCase
         $started = $this->start();
 
         $this->assertSame(2, $started['parts']);
-        $this->assertSame('tenant/docs/', substr($this->calls[0][1]['Key'], 0, 12));
+        $this->assertStringStartsWith('tenant/.pending/docs/', $this->calls[0][1]['Key']);
 
         $urls = $this->direct()->sign($started['upload'], [1, 2], 5);
         $this->assertStringContainsString('partNumber=2', $urls[2]);
         $this->assertStringContainsString('X-Amz-Expires=900', $urls[2]);
-        $this->assertStringContainsString('/tenant/docs/', $urls[1]);
+        $this->assertStringContainsString('/tenant/.pending/docs/', $urls[1]);
 
         $this->queueParts([self::PART, 100]);
         $this->queue('CompleteMultipartUpload');
         $this->queue('HeadObject', ['ContentLength' => self::SIZE]);
         $this->queue('GetObject', ['Body' => Utils::streamFor('plain text body')]);
+        $this->queuePromotion();
 
         $file = $this->direct()->complete($started['upload'], 5);
 
@@ -82,9 +84,10 @@ final class DirectUploadTest extends TestCase
         $started = $this->start();
         $this->queueParts([self::PART, 5000]);
         $this->queue('AbortMultipartUpload');
+        $this->queue('DeleteObject');
 
         $this->assertReason('size', fn () => $this->direct()->complete($started['upload'], 5));
-        $this->assertSame('AbortMultipartUpload', end($this->calls)[0]);
+        $this->assertSame(0, $this->s3->count());
     }
 
     public function test_a_missing_part_is_retryable_and_keeps_the_upload(): void
@@ -110,25 +113,17 @@ final class DirectUploadTest extends TestCase
         Event::assertNotDispatched(UploadCompleted::class);
     }
 
-    public function test_completing_again_after_a_lost_response_succeeds(): void
-    {
-        $started = $this->start();
-        $this->s3->append(static fn (CommandInterface $c) => throw new S3Exception('gone', $c, ['code' => 'NoSuchUpload']));
-        $this->queue('HeadObject');
-        $this->queue('HeadObject', ['ContentLength' => self::SIZE]);
-        $this->queue('GetObject', ['Body' => Utils::streamFor('plain text body')]);
-
-        $this->assertSame(self::SIZE, $this->direct()->complete($started['upload'], 5)->size);
-    }
-
-    public function test_a_repeated_complete_does_not_recheck_the_quota(): void
+    public function test_completing_again_answers_and_never_deletes_the_accepted_file(): void
     {
         $started = $this->start();
         $this->queueParts([self::PART, 100]);
         $this->queue('CompleteMultipartUpload');
         $this->queue('HeadObject', ['ContentLength' => self::SIZE]);
         $this->queue('GetObject', ['Body' => Utils::streamFor('plain text body')]);
+        $this->queuePromotion();
         $this->direct()->complete($started['upload'], 5);
+
+        // The quota is full now and the application rewrote the file; neither may matter.
         $this->app->instance(UploadQuota::class, new class implements UploadQuota
         {
             public function check(?string $userId, int $bytes): void
@@ -136,13 +131,67 @@ final class DirectUploadTest extends TestCase
                 throw new UploadRejected('quota', 'Full.', 403);
             }
         });
-        $this->s3->append(static fn (CommandInterface $c) => throw new S3Exception('gone', $c, ['code' => 'NoSuchUpload']));
+        $this->queueNoSuchUpload();
         $this->queue('HeadObject');
+        $this->queue('HeadObject', ['ContentLength' => 7]);
+
+        $this->assertSame(7, $this->direct()->complete($started['upload'], 5)->size);
+        $this->assertSame(0, $this->s3->count());
+        $this->assertNotContains('DeleteObject', array_slice(array_column($this->calls, 0), -2));
+    }
+
+    public function test_a_scanner_failure_leaves_only_a_pending_object_that_abort_removes(): void
+    {
+        $this->app->instance(FileScanner::class, new class implements FileScanner
+        {
+            public function scan($stream): void
+            {
+                throw new MultiStorageException('scanner down');
+            }
+        });
+        $started = $this->start();
+        $this->queueParts([self::PART, 100]);
+        $this->queue('CompleteMultipartUpload');
         $this->queue('HeadObject', ['ContentLength' => self::SIZE]);
         $this->queue('GetObject', ['Body' => Utils::streamFor('plain text body')]);
+        $this->queue('GetObject');
 
-        $this->assertSame(self::SIZE, $this->direct()->complete($started['upload'], 5)->size);
+        try {
+            $this->direct()->complete($started['upload'], 5);
+            $this->fail('The file was accepted.');
+        } catch (MultiStorageException) {
+        }
+
+        $this->assertNotContains('CopyObject', array_column($this->calls, 0));
+        $this->queueNoSuchUpload();
+        $this->queue('DeleteObject');
+        $this->direct()->abort($started['upload'], 5);
+
+        $this->assertStringStartsWith('tenant/.pending/docs/', end($this->calls)[1]['Key']);
+    }
+
+    public function test_a_grant_has_no_more_uploads_unfinished_than_its_files(): void
+    {
+        $profile = UploadProfile::make()->disk(MultiStorageDiskEnum::AMAZON_S3)->allowedMimeTypes(['text/plain'])->maxFiles(1);
+        $grant = $this->app->make(SealedToken::class)->grant($profile, 5);
+        $this->queue('CreateMultipartUpload', ['UploadId' => 'u1']);
+        $first = $this->direct()->create($grant, 'a.txt', 10, 'text/plain', 5);
+
+        $this->assertReason('files', fn () => $this->direct()->create($grant, 'b.txt', 10, 'text/plain', 5));
+
+        $this->queue('AbortMultipartUpload');
+        $this->direct()->abort($first['upload'], 5);
+        $this->queue('CreateMultipartUpload', ['UploadId' => 'u2']);
+        $this->direct()->create($grant, 'b.txt', 10, 'text/plain', 5);
         $this->assertSame(0, $this->s3->count());
+    }
+
+    public function test_the_stored_extension_follows_the_type(): void
+    {
+        $this->queue('CreateMultipartUpload', ['UploadId' => 'u1']);
+        $this->direct()->create($this->grant(), 'page.shtml', 10, 'text/plain', 5);
+
+        $this->assertStringEndsWith('.txt', $this->calls[0][1]['Key']);
     }
 
     public function test_a_ranged_download_asks_the_bucket_for_only_that_range_under_the_root(): void
@@ -238,6 +287,19 @@ final class DirectUploadTest extends TestCase
 
             return new Result($result);
         });
+    }
+
+    /** The SDK's server-side copy into place, then removal of the pending object. */
+    private function queuePromotion(): void
+    {
+        $this->queue('HeadObject', ['ContentLength' => self::SIZE]);
+        $this->queue('CopyObject');
+        $this->queue('DeleteObject');
+    }
+
+    private function queueNoSuchUpload(): void
+    {
+        $this->s3->append(static fn (CommandInterface $c) => throw new S3Exception('gone', $c, ['code' => 'NoSuchUpload']));
     }
 
     /** @param list<int> $sizes */
