@@ -205,6 +205,8 @@ final readonly class ChunkedUpload implements VerifiableUpload
         } catch (UploadRejected $e) {
             // A missing chunk can still arrive; anything else is final.
             if ($e->reason !== 'incomplete') {
+                // Closed, so that a late or repeated chunk is not kept.
+                $this->cache->put($this->key('cancelled', $u), true, $profile->ttl);
                 $this->discard($u, $profile);
             }
 

@@ -220,3 +220,17 @@ test('runs a batch a few at a time and reports what failed', async () => {
     assert.deepEqual(failed.map(({ file, error }) => [file.name, error.reason]), [['bad', 'type']]);
     assert.equal(most, 2);
 });
+
+test('a retry after a refusal starts a new upload instead of reusing the ticket', async () => {
+    let created = 0;
+    const fetch = async (url) => {
+        if (url.endsWith('uploads/chunked')) return json({ upload: `u${++created}`, chunkSize: 100, chunks: 1, concurrency: 1 }, 201);
+        return json({ reason: 'type', message: 'Nope.' }, 422);
+    };
+    const upload = new Uploader('/api').grant('g').chunked().fetcher(fetch).transport(async () => ({ status: 204, text: '' })).storage(null).add(file());
+
+    await assert.rejects(upload.start(), /Nope/);
+    await assert.rejects(upload.start(), /Nope/);
+
+    assert.equal(created, 2);
+});

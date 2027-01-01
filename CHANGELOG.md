@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `uppy.js`: use Uppy 6 as the interface with any upload mode, through `useMultistorage(uppy, uploader)`.
 
+### Fixed
+
+- Retrying a refused upload starts a new one. It used to reuse the ticket, and a retried chunked
+  upload left its chunks behind.
+
 ### Changed
 
 - A queued upload no longer waits for ever without a queue worker, or with an `array` or `null`

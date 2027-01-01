@@ -81,6 +81,8 @@ final class ChunkedAndBatchUploadTest extends TestCase
         $this->send($started, 1, $body);
 
         $this->assertReason('type', fn () => $this->chunked()->complete($started['upload']));
+        $this->assertReason('gone', fn () => $this->send($started, 1, $body));
+        $this->assertReason('gone', fn () => $this->chunked()->received($started['upload']));
         $this->assertSame([], Storage::disk('local')->allFiles());
     }
 
