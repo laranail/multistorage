@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\MultiStorage\Console;
 
+use Throwable;
 use DateTimeInterface;
 use Illuminate\Contracts\Filesystem\Factory;
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Simtabi\Laranail\MultiStorage\MultiStorage;
 use Simtabi\Laranail\Package\Tools\Commands\Command;
+use Simtabi\Laranail\MultiStorage\Support\UploadDisks;
 use Simtabi\Laranail\MultiStorage\Uploads\DirectUpload;
 use Simtabi\Laranail\MultiStorage\Uploads\ChunkedUpload;
 use Simtabi\Laranail\MultiStorage\Contracts\SupportsDirectUpload;
@@ -16,14 +19,15 @@ use Simtabi\Laranail\MultiStorage\Contracts\SupportsDirectUpload;
 final class PruneUploadsCommand extends Command
 {
     protected $signature = 'laranail::multistorage.prune-uploads
-        {--hours=48 : Remove what is older than this. Keep it above the profiles\' ttl}
-        {--disk=* : Also clear unfinished direct uploads on these S3 disks}';
+        {--hours= : Remove what is older than this; by default 48, or twice the upload ttl if longer}
+        {--disk=* : Also look on these disks}';
 
     protected $description = 'Remove abandoned chunked and direct uploads.';
 
-    public function handle(Factory $files, MultiStorage $storage): int
+    public function handle(Factory $files, MultiStorage $storage, UploadDisks $disks): int
     {
-        $hours = (int) $this->option('hours');
+        $ttl = (int) config('laranail.multistorage.uploads.defaults.ttl', 86400);
+        $hours = (int) ($this->option('hours') ?? max(48, (int) ceil($ttl * 2 / 3600)));
 
         if ($hours < 1) {
             $this->error('--hours must be at least 1.');
@@ -32,33 +36,57 @@ final class PruneUploadsCommand extends Command
         }
 
         $before = time() - $hours * 3600;
-        $chunks = $files->disk((string) config('laranail.multistorage.uploads.chunks.disk', 'local'));
-        $removed = 0;
+        $asked = array_map(strval(...), (array) $this->option('disk'));
+        $known = array_values(array_unique([...$disks->all(), ...$asked]));
+        $own = config('laranail.multistorage.uploads.chunks.disk');
+        $failed = false;
 
-        foreach ($chunks->directories(ChunkedUpload::DIRECTORY) as $directory) {
-            $newest = max([0, ...array_map($chunks->lastModified(...), $chunks->files($directory))]);
+        // "local" is where 0.1.2 kept chunks.
+        $removed = $this->pruneChunks($files->disk($own === null || $own === '' ? 'local' : (string) $own), ChunkedUpload::DIRECTORY, $before);
+        $services = [];
 
-            if ($newest < $before) {
-                $chunks->deleteDirectory($directory);
-                $removed++;
+        foreach ($known as $disk) {
+            try {
+                $services[$disk] = $service = $storage->disk($disk);
+                $removed += $this->pruneChunks($service->filesystem(), $service->path(ChunkedUpload::DIRECTORY), $before);
+            } catch (Throwable $e) {
+                $this->error("{$disk}: {$e->getMessage()}");
+                $failed = true;
             }
         }
 
         $this->info("Removed {$removed} chunked upload(s).");
 
-        foreach ((array) $this->option('disk') as $disk) {
-            $service = $storage->disk((string) $disk);
-
+        foreach ($services as $disk => $service) {
             if (! $service instanceof SupportsDirectUpload) {
-                $this->error("The [{$disk}] disk has no direct uploads.");
-
-                return self::FAILURE;
+                continue;
             }
 
-            $this->pruneDirect($service, (string) $disk, $before);
+            try {
+                $this->pruneDirect($service, $disk, $before);
+            } catch (Throwable $e) {
+                $this->error("{$disk}: {$e->getMessage()}");
+                $failed = true;
+            }
         }
 
-        return self::SUCCESS;
+        return $failed ? self::FAILURE : self::SUCCESS;
+    }
+
+    private function pruneChunks(Filesystem $disk, string $root, int $before): int
+    {
+        $removed = 0;
+
+        foreach ($disk->directories($root) as $directory) {
+            $newest = max([0, ...array_map($disk->lastModified(...), $disk->files($directory))]);
+
+            if ($newest < $before) {
+                $disk->deleteDirectory($directory);
+                $removed++;
+            }
+        }
+
+        return $removed;
     }
 
     private function pruneDirect(SupportsDirectUpload $service, string $disk, int $before): void

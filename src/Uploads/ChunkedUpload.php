@@ -13,6 +13,7 @@ use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Simtabi\Laranail\MultiStorage\MultiStorage;
 use Simtabi\Laranail\MultiStorage\Support\SealedToken;
+use Simtabi\Laranail\MultiStorage\Support\UploadDisks;
 use Simtabi\Laranail\MultiStorage\Events\UploadAborted;
 use Simtabi\Laranail\MultiStorage\Events\UploadRefused;
 use Simtabi\Laranail\MultiStorage\Events\UploadStarted;
@@ -23,8 +24,8 @@ use Simtabi\Laranail\MultiStorage\Exceptions\MultiStorageException;
 use Simtabi\Laranail\MultiStorage\Uploads\Concerns\VerifiesInBackground;
 
 /**
- * A resumable upload in small requests through the application, for any disk. The chunks wait on a
- * private Laravel disk; complete() joins them and hands the file to Uploader, so it passes the same
+ * A resumable upload in small requests through the application, for any disk. The chunks wait on the
+ * destination disk (or the Laravel disk in uploads.chunks.disk); complete() joins them and hands the file to Uploader, so it passes the same
  * checks as any other upload. Every chunk must be exactly the expected size, so an upload can never
  * hold more bytes than it declared.
  */
@@ -46,6 +47,7 @@ final readonly class ChunkedUpload implements VerifiableUpload
         private Repository $cache,
         private Factory $files,
         private MultiStorage $storage,
+        private UploadDisks $disks,
     ) {}
 
     /** @return array{upload: string, chunkSize: int, chunks: int, concurrency: int} */
@@ -79,7 +81,9 @@ final readonly class ChunkedUpload implements VerifiableUpload
         $chunkSize = max($profile->chunkSize, (int) ceil($size / self::MAX_CHUNKS));
         $upload = compact('id', 'name', 'size', 'chunkSize') + ['profile' => $profile->toArray(), 'grant' => $data['id']];
 
-        $this->events->dispatch(new UploadStarted($profile->disk ?? (string) config('laranail.multistorage.services.default', 'local'), $name, $size, $user));
+        $disk = $this->diskName($profile);
+        $this->disks->remember($disk);
+        $this->events->dispatch(new UploadStarted($disk, $name, $size, $user));
 
         return [
             'upload'      => $this->tokens->seal('chunked', $upload, $userId, $profile->ttl),
@@ -96,7 +100,7 @@ final readonly class ChunkedUpload implements VerifiableUpload
      */
     public function put(string $upload, int $number, UploadedFile|string $chunk, int|string|null $userId = null): void
     {
-        [$u] = $this->ticket($upload, $userId);
+        [$u, $profile] = $this->ticket($upload, $userId);
         $count = (int) ceil($u['size'] / $u['chunkSize']);
 
         if ($number < 1 || $number > $count) {
@@ -118,9 +122,10 @@ final readonly class ChunkedUpload implements VerifiableUpload
         }
 
         $stream = fopen($source, 'rb');
+        [$disk, $directory] = $this->chunks($u, $profile);
 
         try {
-            if ($this->disk()->put($this->path($u, $number), $stream) === false) {
+            if ($disk->put("{$directory}/{$number}", $stream, ['visibility' => 'private']) === false) {
                 throw new MultiStorageException('Could not keep the chunk.');
             }
         } finally {
@@ -137,7 +142,7 @@ final readonly class ChunkedUpload implements VerifiableUpload
      */
     public function received(string $upload, int|string|null $userId = null): array
     {
-        [$u] = $this->ticket($upload, $userId);
+        [$u, $profile] = $this->ticket($upload, $userId);
 
         if ($this->cache->has($this->key('cancelled', $u))) {
             throw new UploadRejected('gone', 'This upload was cancelled.', 409);
@@ -145,10 +150,12 @@ final readonly class ChunkedUpload implements VerifiableUpload
 
         $received = [];
 
-        foreach ($this->disk()->files(self::DIRECTORY . '/' . $u['id']) as $file) {
+        [$disk, $directory] = $this->chunks($u, $profile);
+
+        foreach ($disk->files($directory) as $file) {
             $number = (int) basename($file);
 
-            if ($this->disk()->size($file) === $this->chunkBytes($u, $number)) {
+            if ($disk->size($file) === $this->chunkBytes($u, $number)) {
                 $received[] = $number;
             }
         }
@@ -180,7 +187,7 @@ final readonly class ChunkedUpload implements VerifiableUpload
                 throw new UploadRejected('gone', 'This upload was cancelled.', 409);
             }
 
-            $joined = $this->join($u);
+            $joined = $this->join($u, $profile);
             $file = $this->uploader->using($profile)->forUser($userId)->under($u['grant'])->store($joined, $u['name']);
 
             // Cancelled while it was being verified: take the file back.
@@ -238,12 +245,13 @@ final readonly class ChunkedUpload implements VerifiableUpload
     }
 
     /** The chunks as one local temporary file, which the caller removes. */
-    private function join(array $u): string
+    private function join(array $u, UploadProfile $profile): string
     {
         $count = (int) ceil($u['size'] / $u['chunkSize']);
+        [$disk, $directory] = $this->chunks($u, $profile);
 
         for ($number = 1; $number <= $count; $number++) {
-            if (! $this->disk()->exists($this->path($u, $number))) {
+            if (! $disk->exists("{$directory}/{$number}")) {
                 throw new UploadRejected('incomplete', 'Some chunks have not arrived yet.', 409);
             }
         }
@@ -253,7 +261,7 @@ final readonly class ChunkedUpload implements VerifiableUpload
 
         try {
             for ($number = 1; $number <= $count; $number++) {
-                $in = $this->disk()->readStream($this->path($u, $number));
+                $in = $disk->readStream("{$directory}/{$number}");
 
                 if (! is_resource($in) || stream_copy_to_stream($in, $out) !== $this->chunkBytes($u, $number)) {
                     throw new MultiStorageException('Could not read a chunk back.');
@@ -274,7 +282,8 @@ final readonly class ChunkedUpload implements VerifiableUpload
 
     private function discard(array $u, UploadProfile $profile): void
     {
-        $this->disk()->deleteDirectory(self::DIRECTORY . '/' . $u['id']);
+        [$disk, $directory] = $this->chunks($u, $profile);
+        $disk->deleteDirectory($directory);
 
         if ($profile->maxFiles !== null) {
             $this->slots->release("pending:{$u['grant']}", $profile->maxFiles, $u['id']);
@@ -288,14 +297,24 @@ final readonly class ChunkedUpload implements VerifiableUpload
         return $number < $count ? $u['chunkSize'] : $u['size'] - ($count - 1) * $u['chunkSize'];
     }
 
-    private function disk(): Filesystem
+    private function diskName(UploadProfile $profile): string
     {
-        return $this->files->disk((string) config('laranail.multistorage.uploads.chunks.disk', 'local'));
+        return $profile->disk ?? (string) config('laranail.multistorage.services.default', 'local');
     }
 
-    private function path(array $u, int $number): string
+    /** @return array{Filesystem, string} where this upload's chunks wait */
+    private function chunks(array $u, UploadProfile $profile): array
     {
-        return self::DIRECTORY . "/{$u['id']}/{$number}";
+        $directory = self::DIRECTORY . '/' . $u['id'];
+        $own = config('laranail.multistorage.uploads.chunks.disk');
+
+        if ($own !== null && $own !== '') {
+            return [$this->files->disk((string) $own), $directory];
+        }
+
+        $service = $this->storage->disk($this->diskName($profile));
+
+        return [$service->filesystem(), $service->path($directory)];
     }
 
     private function key(string $what, array $u): string

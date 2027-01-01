@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- A queued upload no longer waits for ever without a queue worker, or with an `array` or `null`
+  cache: the request checks the file itself and logs a warning.
+- Chunked uploads keep their pieces on the destination disk, not the Laravel `local` disk, so
+  several servers need no extra setup. `LARANAIL_MULTISTORAGE_CHUNK_DISK` still overrides it.
+- `prune-uploads` is scheduled daily by the package (`LARANAIL_MULTISTORAGE_PRUNE=false` to turn
+  off) and finds the disks itself. If you scheduled it, remove your entry.
+
 ## [0.1.2] - 2027-01-01
 
 ### Added

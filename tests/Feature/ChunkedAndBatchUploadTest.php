@@ -9,6 +9,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Notification;
 use Simtabi\Laranail\MultiStorage\Tests\TestCase;
 use Simtabi\Laranail\MultiStorage\Uploads\Uploader;
@@ -185,6 +186,66 @@ final class ChunkedAndBatchUploadTest extends TestCase
         $this->artisan('laranail::multistorage.prune-uploads')->assertSuccessful();
 
         $this->assertSame([ChunkedUpload::DIRECTORY . '/new/1', 'uploads/kept.txt'], $disk->allFiles());
+    }
+
+    public function test_a_queued_upload_is_checked_by_the_request_when_no_worker_takes_it(): void
+    {
+        Bus::fake();
+        config()->set('queue.default', 'database');
+        config()->set('cache.default', 'file');
+        $started = $this->start('hello', queued: true);
+        $this->send($started, 1, 'hello');
+
+        $this->assertNull($this->chunked()->finish($started['upload']));
+        config()->set('laranail.multistorage.uploads.verify.fallback_after', 0);
+        $this->assertNull($this->chunked()->finish($started['upload']));
+        config()->set('laranail.multistorage.uploads.verify.fallback_after', 1);
+        sleep(1);
+
+        $this->assertSame(5, $this->chunked()->finish($started['upload'])->size);
+
+        // The job turning up late changes nothing.
+        $this->runLastJob();
+        Event::assertDispatchedTimes(UploadCompleted::class, 1);
+    }
+
+    public function test_a_queued_upload_is_checked_at_once_when_no_worker_could_report_back(): void
+    {
+        Bus::fake();
+        config()->set('queue.default', 'database');
+        $started = $this->start('hello', queued: true);
+        $this->send($started, 1, 'hello');
+
+        $this->assertSame(5, $this->chunked()->finish($started['upload'])->size);
+        Bus::assertNothingDispatched();
+    }
+
+    public function test_chunks_wait_on_the_destination_disk_and_are_pruned_there_without_a_list(): void
+    {
+        Storage::fake('elsewhere');
+        config()->set('laranail.multistorage.services.all.local.config.disk', 'elsewhere');
+        $started = $this->start('hello');
+        $this->send($started, 1, 'hello');
+
+        $chunks = Storage::disk('elsewhere')->allFiles(ChunkedUpload::DIRECTORY);
+        $this->assertCount(1, $chunks);
+        touch(Storage::disk('elsewhere')->path($chunks[0]), time() - 3 * 86400);
+
+        $this->artisan('laranail::multistorage.prune-uploads')->assertSuccessful();
+
+        $this->assertSame([], Storage::disk('elsewhere')->allFiles());
+    }
+
+    public function test_pruning_is_scheduled_daily_unless_turned_off(): void
+    {
+        $commands = static fn (Schedule $schedule): array => array_filter($schedule->events(), static fn ($event): bool => str_contains((string) $event->command, 'multistorage.prune-uploads'));
+
+        $this->assertCount(1, $commands($this->app->make(Schedule::class)));
+
+        config()->set('laranail.multistorage.uploads.prune', false);
+        $this->app->forgetInstance(Schedule::class);
+
+        $this->assertCount(0, $commands($this->app->make(Schedule::class)));
     }
 
     private function chunked(): ChunkedUpload

@@ -61,7 +61,7 @@ $profile = UploadProfile::make()->disk(MultiStorageDiskEnum::AMAZON_S3)->withChe
 
 `complete` then starts a `VerifyDirectUpload` job and answers `202` with `{"status": "verifying"}` until the job finishes; the next ask returns the file or the refusal. The [JavaScript uploader](javascript.md) waits by itself. Headless code calls `DirectUpload::finish()`, which returns `null` while verifying.
 
-Run a queue worker, use a cache that the web servers and workers share, and set the connection's `retry_after` above `uploads.verify.timeout` (900 seconds). `UploadCompleted` is then raised from the worker. This applies to direct and chunked uploads; server uploads are checked in their request.
+A queue worker takes the work off the request. If none picks a job up within 60 seconds (`uploads.verify.fallback_after`), or the cache store cannot be seen by another process (`array`, `null`), the request checks the file itself and logs a warning. With several servers, use a cache store they share, as Laravel's default `database` store is. Set the connection's `retry_after` above `uploads.verify.timeout` (900 seconds). `UploadCompleted` is then raised from the worker. This applies to direct and chunked uploads; server uploads are checked in their request.
 
 ## Chunked uploads
 
@@ -76,7 +76,7 @@ $chunked->received($ticket['upload'], $userId);                     // what has 
 $file = $chunked->complete($ticket['upload'], $userId);             // or finish() for a queued profile
 ```
 
-The pieces wait on the Laravel disk `uploads.chunks.disk` (`local`), which every web server and worker must share. `complete` joins them and runs the same checks as a server upload. Each piece must be exactly the expected size, so an upload never holds more than it declared. `chunkSize()` is 2 MiB by default; keep it within PHP's `upload_max_filesize`. The join uses local temporary space as large as the file.
+The pieces wait on the destination disk, under `.multistorage-chunks/`, so several servers need no extra setup. Set `LARANAIL_MULTISTORAGE_CHUNK_DISK` to a Laravel disk to keep them elsewhere. `complete` joins them and runs the same checks as a server upload. Each piece must be exactly the expected size, so an upload never holds more than it declared. `chunkSize()` is 2 MiB by default; keep it within PHP's `upload_max_filesize`. The join uses local temporary space as large as the file.
 
 ## Several files at once
 

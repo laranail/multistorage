@@ -13,6 +13,7 @@ use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Container\Container;
 use Simtabi\Laranail\MultiStorage\MultiStorage;
 use Simtabi\Laranail\MultiStorage\Support\SealedToken;
+use Simtabi\Laranail\MultiStorage\Support\UploadDisks;
 use Simtabi\Laranail\MultiStorage\Events\UploadAborted;
 use Simtabi\Laranail\MultiStorage\Events\UploadRefused;
 use Simtabi\Laranail\MultiStorage\Events\UploadStarted;
@@ -54,6 +55,7 @@ final readonly class DirectUpload implements VerifiableUpload
         private Container $container,
         private FileSlots $slots,
         private Repository $cache,
+        private UploadDisks $disks,
     ) {}
 
     /**
@@ -244,6 +246,7 @@ final readonly class DirectUpload implements VerifiableUpload
         $partSize = max($profile->partSize, (int) ceil($size / self::MAX_PARTS));
         $upload = compact('disk', 'path', 'id', 'name', 'size', 'mime', 'partSize') + ['profile' => $profile->toArray(), 'grant' => $data['id']];
 
+        $this->disks->remember($disk);
         $this->events->dispatch(new UploadStarted($disk, $name, $size, $userId === null ? null : (string) $userId));
 
         return [

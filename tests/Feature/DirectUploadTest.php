@@ -270,6 +270,7 @@ final class DirectUploadTest extends TestCase
         Storage::fake('local');
         $old = new DateTimeImmutable('-3 days');
         $new = new DateTimeImmutable('-1 hour');
+        $this->queue('ListObjectsV2', ['IsTruncated' => false]); // the chunk sweep
         $this->queue('ListMultipartUploads', ['IsTruncated' => false, 'Uploads' => [
             ['Key' => 'tenant/.pending/a.txt', 'UploadId' => 'u1', 'Initiated' => $old],
             ['Key' => 'tenant/.pending/b.txt', 'UploadId' => 'u2', 'Initiated' => $new],
@@ -283,9 +284,9 @@ final class DirectUploadTest extends TestCase
 
         $this->artisan('laranail::multistorage.prune-uploads', ['--disk' => ['amazon_s3']])->assertSuccessful();
 
-        $this->assertSame('tenant/.pending/', $this->calls[0][1]['Prefix']);
-        $this->assertSame('u1', $this->calls[1][1]['UploadId']);
-        $this->assertSame('tenant/.pending/c.txt', $this->calls[3][1]['Key']);
+        $this->assertSame('tenant/.pending/', $this->calls[1][1]['Prefix']);
+        $this->assertSame('u1', $this->calls[2][1]['UploadId']);
+        $this->assertSame('tenant/.pending/c.txt', $this->calls[4][1]['Key']);
         $this->assertSame(0, $this->s3->count());
     }
 

@@ -48,11 +48,16 @@ return [
             'connection' => env('LARANAIL_MULTISTORAGE_VERIFY_CONNECTION'),
             'queue'      => env('LARANAIL_MULTISTORAGE_VERIFY_QUEUE'),
             'timeout'    => env('LARANAIL_MULTISTORAGE_VERIFY_TIMEOUT', 900),
+            // If no worker picks a job up in this many seconds, the request checks the file itself. 0 waits for ever.
+            'fallback_after' => env('LARANAIL_MULTISTORAGE_VERIFY_FALLBACK_AFTER', 60),
         ],
-        // Where chunked uploads wait: a private Laravel disk that every web server and worker shares.
+        // Chunked uploads wait on the destination disk. Name a Laravel disk to keep them elsewhere,
+        // for instance when the destination is slow to read back.
         'chunks' => [
-            'disk' => env('LARANAIL_MULTISTORAGE_CHUNK_DISK', 'local'),
+            'disk' => env('LARANAIL_MULTISTORAGE_CHUNK_DISK'),
         ],
+        // Removes abandoned uploads daily through Laravel's scheduler.
+        'prune' => env('LARANAIL_MULTISTORAGE_PRUNE', true),
         // The most files the batch route takes in one request.
         'batch' => 20,
         // Mail this address when an upload is refused for one of these reasons, at most once per

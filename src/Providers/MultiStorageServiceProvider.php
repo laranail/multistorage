@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\MultiStorage\Providers;
 
 use Override;
+use Illuminate\Console\Scheduling\Schedule;
 use Simtabi\Laranail\Package\Tools\Package;
 use Simtabi\Laranail\MultiStorage\MultiStorage;
 use Simtabi\Laranail\MultiStorage\Events\UploadRefused;
@@ -46,6 +47,13 @@ final class MultiStorageServiceProvider extends PackageServiceProvider
         $clamav = (array) $this->app['config']->get('laranail.multistorage.uploads.clamav');
 
         $this->app['events']->listen(UploadRefused::class, AlertOnRefusedUpload::class);
+
+        // Runs with the application's ordinary scheduler, so nobody has to remember to add it.
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
+            if ($this->app['config']->get('laranail.multistorage.uploads.prune', true)) {
+                $schedule->command('laranail::multistorage.prune-uploads')->daily()->withoutOverlapping();
+            }
+        });
 
         // An application's own scanner wins.
         if (! empty($clamav['address']) && ! $this->app->bound(FileScanner::class)) {
