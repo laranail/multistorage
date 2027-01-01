@@ -61,6 +61,7 @@ export class Uploader {
 
     #set(key, value) { this.#options[key] = value; return this; }
 
+    get mode() { return this.#options.mode; }
     grant(token) { return this.#set('token', token); }
     direct() { return this.#set('mode', 'direct'); }
     server() { return this.#set('mode', 'server'); }
@@ -248,7 +249,11 @@ class Upload {
         } catch (error) {
             if (!this.#stopped) {
                 this.#controller.abort();
-                if (['gone', 'expired', 'token', 'size', 'type', 'image'].includes(error.reason)) this.#forget();
+                // A refusal closes the ticket, so a retry starts over.
+                if (['gone', 'expired', 'token', 'size', 'type', 'image', 'extension', 'malware', 'files'].includes(error.reason)) {
+                    this.#forget();
+                    this.#ticket = null;
+                }
                 this.#release();
                 this.#state('failed');
                 this.#emit('error', error);

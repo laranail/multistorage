@@ -91,4 +91,4 @@ jobs:
       # means a moved test fails the step instead of passing with nothing run.
       - name: JavaScript tests
         if: matrix.php == '8.5' && matrix.stability == 'prefer-stable'
-        run: node --test tests/js/clients.test.mjs
+        run: node --test tests/js/clients.test.mjs tests/js/uppy.test.mjs

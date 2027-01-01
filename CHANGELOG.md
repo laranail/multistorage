@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.3] - 2027-01-01
+
+### Added
+
+- Docs: edge cases and reason codes, and recipes for upload modes, API clients, attaching uploads to
+  records, quotas and scanners, and image processing.
+- `uppy.js`: use Uppy 6 as the interface with any upload mode, through `useMultistorage(uppy, uploader)`.
+
+### Fixed
+
+- Retrying a refused upload starts a new one. It used to reuse the ticket, and a retried chunked
+  upload left its chunks behind.
+
+### Changed
+
+- A queued upload no longer waits for ever without a queue worker, or with an `array` or `null`
+  cache: the request checks the file itself and logs a warning.
+- Chunked uploads keep their pieces on the destination disk, not the Laravel `local` disk, so
+  several servers need no extra setup. `LARANAIL_MULTISTORAGE_CHUNK_DISK` still overrides it.
+- `prune-uploads` is scheduled daily by the package (`LARANAIL_MULTISTORAGE_PRUNE=false` to turn
+  off) and finds the disks itself. If you scheduled it, remove your entry.
+
 ## [0.1.2] - 2027-01-01
 
 ### Added

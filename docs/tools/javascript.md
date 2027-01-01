@@ -67,6 +67,41 @@ const { stored, failed } = await batch.start({ parallel: 3 });   // failed: [{ f
 
 `batch.pause()`, `resume()` and `cancel()` apply to every file. Other events get the upload as a second argument.
 
+## Uppy
+
+Use [Uppy](https://uppy.io) 6 as the interface and this package to upload. Publish the assets, install Uppy in your application, and add the adapter.
+
+```js
+import Uppy from '@uppy/core';
+import Dashboard from '@uppy/dashboard';
+import { Uploader } from './vendor/laranail/multistorage/assets/js/uploader.js';
+import { useMultistorage } from './vendor/laranail/multistorage/assets/js/uppy.js';
+
+const uppy = new Uppy({ restrictions: { maxNumberOfFiles: 5 } }).use(Dashboard, { inline: true, target: '#files' });
+
+useMultistorage(uppy, new Uploader('/laranail/multistorage').grant(token));
+
+uppy.on('upload-success', (file, response) => console.log(response.body.path));
+```
+
+`token` is a grant: `app(SealedToken::class)->grant($profile, auth()->id())`. The server enforces the profile whatever Uppy's restrictions say. Add `.chunked()` for disks without multipart; pause, resume, retry and remove work from the Dashboard. `{ parallel: 3 }` is the third argument.
+
+Do not also add `@uppy/aws-s3`. It creates and completes the upload in the bucket from the browser, which would skip the checks made before a file is accepted. Files picked from remote providers (Companion) are not supported.
+
+### With `@uppy/xhr-upload`
+
+For plain uploads through the application, Uppy's own plugin can post to the upload route:
+
+```js
+uppy.setMeta({ token });
+uppy.use(XHRUpload, {
+    endpoint: '/laranail/multistorage/uploads',
+    fieldName: 'file',
+    allowedMetaFields: ['token'],
+    headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content, Accept: 'application/json' },
+});
+```
+
 ---
 
 [← Docs index](../../README.md#documentation)

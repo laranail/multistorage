@@ -42,13 +42,9 @@ Set `LARANAIL_MULTISTORAGE_ALERT_MAIL` to have refusals mailed. By default only 
 
 ## Removing abandoned uploads
 
-```php
-use Illuminate\Support\Facades\Schedule;
+Nothing to set up: the package adds `laranail::multistorage.prune-uploads` to Laravel's scheduler, daily, so it runs wherever `php artisan schedule:run` already does. Turn it off with `LARANAIL_MULTISTORAGE_PRUNE=false`.
 
-Schedule::command('laranail::multistorage.prune-uploads --hours=48 --disk=amazon_s3')->daily();
-```
-
-It removes chunked uploads nobody touched for that long and, for each `--disk`, unfinished multipart uploads and objects under `.pending/`. It touches nothing else. Keep `--hours` longer than your profiles' `ttl`. A bucket lifecycle rule does the same for S3 without a schedule.
+It removes chunked uploads nobody touched for 48 hours (longer if the upload `ttl` is), and on S3 disks the unfinished multipart uploads and objects under `.pending/`. It looks on the default disk and every disk an upload has gone to, and touches nothing else. Run it by hand with `--hours` and `--disk`.
 
 ---
 
