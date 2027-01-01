@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.4] - 2027-01-01
+
 ### Changed
 
 - File types come from the `MimeType` enum of [laranail/mime-types](https://github.com/laranail/mime-types),
