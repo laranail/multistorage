@@ -230,8 +230,11 @@ class Upload {
                 if (!['gone', 'expired', 'token'].includes(error.reason)) throw error;
                 // "gone" can mean it finished and the answer was lost: ask before sending it all again.
                 if (error.reason === 'gone') {
-                    const stored = await this.#api('uploads/direct/complete', { token: this.#ticket.upload }).catch(() => null);
-                    if (stored) return stored;
+                    try {
+                        return await this.#finish(this.#ticket.upload);
+                    } catch (failed) {
+                        if (failed.reason !== 'gone') throw failed;
+                    }
                 }
                 this.#ticket = null;
                 this.#forget();
@@ -284,7 +287,19 @@ class Upload {
         await Promise.all(Array.from({ length: Math.min(workers, queue.length) }, worker));
         if (signal.aborted) throw new UploadError('Stopped.', 'aborted');
 
-        return this.#api('uploads/direct/complete', { token: upload });
+        return this.#finish(upload);
+    }
+
+    /** A queued profile answers "verifying" until its job has finished. */
+    async #finish(upload) {
+        for (let asked = 0; ; asked++) {
+            const answer = await this.#api('uploads/direct/complete', { token: upload });
+            if (answer.status !== 'verifying') return answer;
+            if (asked === 0) this.#emit('verifying');
+            // Back off from the server's interval to ten seconds; the token's lifetime ends the wait.
+            await this.options.delay(Math.min(10000, (answer.retryAfter ?? 2) * 1000 * (1 + asked / 5)));
+            if (this.#controller.signal.aborted) throw new UploadError('Stopped.', 'aborted');
+        }
     }
 
     async #part(url, signed, number, offset, length) {

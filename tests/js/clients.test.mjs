@@ -168,3 +168,20 @@ test('asks for at most 100 part urls at once', async () => {
 
     assert.ok(Math.max(...asked) <= 100, String(Math.max(...asked)));
 });
+
+test('waits while a queued upload is verified', async () => {
+    let asks = 0;
+    let verifying = 0;
+    const fetch = async (url) => {
+        const path = url.replace('/api/', '');
+        if (path === 'uploads/direct') return json({ upload: 'u', partSize: 100, parts: 1, concurrency: 1 }, 201);
+        if (path === 'uploads/direct/sign') return json({ urls: { 1: 's3:1' } });
+        return ++asks < 3 ? json({ status: 'verifying', retryAfter: 2 }, 202) : json({ path: 'uploads/x.txt' });
+    };
+    const upload = new Uploader('/api').grant('g').fetcher(fetch).transport(async () => ({ status: 200 })).storage(null).delay(async () => {}).add(file());
+
+    const stored = await upload.on('verifying', () => verifying++).start();
+
+    assert.equal(stored.path, 'uploads/x.txt');
+    assert.deepEqual([asks, verifying], [3, 1]);
+});

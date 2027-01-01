@@ -11,11 +11,13 @@ use Aws\S3\Exception\S3Exception;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Container\Container;
+use Illuminate\Contracts\Bus\Dispatcher as Bus;
 use Simtabi\Laranail\MultiStorage\MultiStorage;
 use Simtabi\Laranail\MultiStorage\Support\SealedToken;
 use Simtabi\Laranail\MultiStorage\Contracts\FileScanner;
 use Simtabi\Laranail\MultiStorage\Contracts\UploadQuota;
 use Simtabi\Laranail\MultiStorage\Events\UploadCompleted;
+use Simtabi\Laranail\MultiStorage\Jobs\VerifyDirectUpload;
 use Simtabi\Laranail\MultiStorage\Exceptions\UploadRejected;
 use Simtabi\Laranail\MultiStorage\Contracts\SupportsDirectUpload;
 use Simtabi\Laranail\MultiStorage\Exceptions\MultiStorageException;
@@ -192,11 +194,85 @@ final readonly class DirectUpload
             throw $e;
         }
 
+        if ($this->cache->has('laranail-multistorage:cancelled:' . $u['id'])) {
+            $client->deleteObject($pending);
+
+            // verify() has just counted it.
+            if ($profile->maxFiles !== null) {
+                $this->slots->release($u['grant'], $profile->maxFiles, $u['path']);
+            }
+
+            throw new UploadRejected('gone', 'This upload was cancelled.', 409);
+        }
+
         $client->copy($pending['Bucket'], $pending['Key'], $final['Bucket'], $final['Key'], 'private');
         $client->deleteObject($pending);
         $this->releasePending($profile, $u['grant'], $u['path']);
 
         return $this->report($file, $userId);
+    }
+
+    /**
+     * complete(), outside the request when the profile is queued(): returns null while a job is
+     * verifying. Call again until it returns the file or throws the refusal. Otherwise the same as
+     * complete().
+     */
+    public function finish(string $upload, int|string|null $userId = null): ?StoredFile
+    {
+        [$u, $profile] = $this->open($upload, $userId);
+
+        if (! $profile->queued) {
+            return $this->complete($upload, $userId);
+        }
+
+        $key = $this->stateKey($u);
+        $timeout = max(1, (int) config('laranail.multistorage.uploads.verify.timeout', 900));
+
+        // Only the caller that claims the upload starts a job. The claim outlives a dead worker by a minute.
+        if ($this->cache->add($key, ['state' => 'running'], $timeout + 60)) {
+            $job = (new VerifyDirectUpload($upload, $userId === null ? null : (string) $userId, $timeout))
+                ->onConnection(config('laranail.multistorage.uploads.verify.connection'))
+                ->onQueue(config('laranail.multistorage.uploads.verify.queue'));
+
+            $this->container->make(Bus::class)->dispatch($job);
+        }
+
+        $state = $this->cache->get($key);
+
+        return match ($state['state'] ?? null) {
+            'done'    => new StoredFile(...$state['file']),
+            'refused' => throw new UploadRejected($state['reason'], $state['message'], $state['status']),
+            default   => null,
+        };
+    }
+
+    /**
+     * Run by the queued job: complete the upload and record what happened for finish() to report.
+     *
+     * @internal
+     */
+    public function settle(string $upload, ?string $userId): void
+    {
+        [$u, $profile] = $this->open($upload, $userId);
+
+        try {
+            $file = $this->complete($upload, $userId);
+            $this->cache->put($this->stateKey($u), ['state' => 'done', 'file' => get_object_vars($file)], $profile->ttl);
+        } catch (UploadRejected $e) {
+            $this->cache->put($this->stateKey($u), ['state' => 'refused', 'reason' => $e->reason, 'message' => $e->getMessage(), 'status' => $e->status], $profile->ttl);
+        }
+    }
+
+    /**
+     * Drop the record of a job that died, so that it can be started again.
+     *
+     * @internal
+     */
+    public function forget(string $upload, ?string $userId): void
+    {
+        [$u] = $this->open($upload, $userId);
+
+        $this->cache->forget($this->stateKey($u));
     }
 
     /** Discard an upload that was not accepted. An accepted file is left alone. */
@@ -215,7 +291,14 @@ final readonly class DirectUpload
             $client->deleteObject($pending);
         }
 
+        // Tells a job that is still verifying not to accept the file.
+        $this->cache->put('laranail-multistorage:cancelled:' . $u['id'], true, $profile->ttl);
         $this->releasePending($profile, $u['grant'], $u['path']);
+    }
+
+    private function stateKey(array $u): string
+    {
+        return 'laranail-multistorage:verify:' . $u['id'];
     }
 
     private function report(StoredFile $file, int|string|null $userId): StoredFile

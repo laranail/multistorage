@@ -55,6 +55,7 @@ export function mount(root) {
 
         upload
             .on('progress', ({ percent }) => { progress.value = percent; })
+            .on('verifying', () => { status.textContent = `Checking ${file.name}…`; })
             .on('state', (state) => {
                 toggle.textContent = { paused: 'Resume', failed: 'Retry' }[state] ?? 'Pause';
                 toggle.hidden = state === 'done' || state === 'cancelled' || (settings.mode === 'server' && state === 'uploading');

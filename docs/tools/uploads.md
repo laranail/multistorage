@@ -30,6 +30,7 @@ $profile = UploadProfile::make()
 | `urlTtl()` / `ttl()` | 15 minutes / 24 hours | Signed URL and token lifetimes |
 | `maxImagePixels()` | 50,000,000 | JPEG, PNG, GIF, WebP |
 | `visibility()` | `private` | Server uploads only; direct uploads are private |
+| `queued()` | off | Verify direct uploads in a [queued job](#queued-verification) |
 | `withChecksum()` | off | SHA-256 of the stored file |
 | `maxFiles()` | 20 | Files one grant may have accepted, 1 to 1000, or `null` for no limit |
 
@@ -48,9 +49,19 @@ Type detection is not a malware scan. A zip, PDF or office file can be valid and
 
 Parts are assembled under `.pending/` (below the disk's `root`) and the file moves to its own key only after every check passed. A file that fails a check is deleted. If the scanner or the store fails, the object stays under `.pending/`: the client can retry, `abort()` removes it, and the [lifecycle rule](../recipes/upload-directly-to-s3.md) expires it. Never make that prefix public.
 
-Checks run inside the `complete` request. With a checksum or scanner the whole file is downloaded there, so set `maxSize` to what your gateway timeout allows.
+Checks run inside the `complete` request unless the profile is [queued](#queued-verification). With a checksum or scanner the whole file is downloaded there.
 
 A signed part URL does not fix the part's size. Sizes are checked at `complete`, so a client that never completes can store more than `maxSize` until the lifecycle rule removes it. A grant may have only `maxFiles` uploads unfinished at once.
+
+## Queued verification
+
+```php
+$profile = UploadProfile::make()->disk(MultiStorageDiskEnum::AMAZON_S3)->withChecksum()->queued();
+```
+
+`complete` then starts a `VerifyDirectUpload` job and answers `202` with `{"status": "verifying"}` until the job finishes; the next ask returns the file or the refusal. The [JavaScript uploader](javascript.md) waits by itself. Headless code calls `DirectUpload::finish()`, which returns `null` while verifying.
+
+Run a queue worker, use a cache that the web servers and workers share, and set the connection's `retry_after` above `uploads.verify.timeout` (900 seconds). `UploadCompleted` is then raised from the worker. This applies to direct uploads only; server uploads are checked in their request.
 
 ## File limit
 

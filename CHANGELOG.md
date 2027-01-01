@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `UploadProfile::queued()` verifies direct uploads in a job, so large files are not bound by the
+  request timeout. `complete` answers 202 until it finishes; `uploader.js` waits by itself.
+  `illuminate/bus` and `illuminate/queue` are declared in `require`.
+
+### Fixed
+
+- An upload cancelled while it is being completed is no longer accepted.
+- A config file published by an earlier release no longer makes newer profile settings "unknown".
+
 ## [0.1.1] - 2027-01-01
 
 ### Security

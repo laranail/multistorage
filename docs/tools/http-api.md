@@ -32,7 +32,7 @@ All under `laranail/multistorage`, named `laranail-multistorage.*`.
 | `POST uploads/direct` | `token`, `name`, `size`, `type` | 201, `upload`, `partSize`, `parts`, `concurrency` |
 | `POST uploads/direct/sign` | `token` (the upload), `parts[]` (1 to 100) | `urls` by part number |
 | `POST uploads/direct/parts` | `token` | `parts` already stored |
-| `POST uploads/direct/complete` | `token` | the stored file |
+| `POST uploads/direct/complete` | `token` | the stored file, or 202 `{status: "verifying"}` for a queued profile: ask again |
 | `POST uploads/direct/abort` | `token` | 204 |
 | `GET downloads/{token}` | | the file, with range support |
 

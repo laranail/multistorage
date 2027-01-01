@@ -11,6 +11,7 @@ use GuzzleHttp\Psr7\Utils;
 use Aws\Api\DateTimeResult;
 use Illuminate\Http\Request;
 use Aws\S3\Exception\S3Exception;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Event;
 use PHPUnit\Framework\Attributes\TestWith;
 use Simtabi\Laranail\MultiStorage\Tests\TestCase;
@@ -21,6 +22,7 @@ use Simtabi\Laranail\MultiStorage\Contracts\FileScanner;
 use Simtabi\Laranail\MultiStorage\Contracts\UploadQuota;
 use Simtabi\Laranail\MultiStorage\Uploads\UploadProfile;
 use Simtabi\Laranail\MultiStorage\Events\UploadCompleted;
+use Simtabi\Laranail\MultiStorage\Jobs\VerifyDirectUpload;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 use Simtabi\Laranail\MultiStorage\Enum\MultiStorageDiskEnum;
 use Simtabi\Laranail\MultiStorage\Exceptions\UploadRejected;
@@ -194,6 +196,72 @@ final class DirectUploadTest extends TestCase
         $this->assertStringEndsWith('.txt', $this->calls[0][1]['Key']);
     }
 
+    public function test_a_queued_profile_verifies_in_a_job_and_reports_on_the_next_ask(): void
+    {
+        Bus::fake();
+        $started = $this->start(queued: true);
+
+        $this->assertNull($this->direct()->finish($started['upload'], 5));
+        $this->assertNull($this->direct()->finish($started['upload'], 5));
+        Bus::assertDispatchedTimes(VerifyDirectUpload::class, 1);
+
+        $this->queueParts([self::PART, 100]);
+        $this->queue('CompleteMultipartUpload');
+        $this->queue('HeadObject', ['ContentLength' => self::SIZE]);
+        $this->queue('GetObject', ['Body' => Utils::streamFor('plain text body')]);
+        $this->queuePromotion();
+        Bus::dispatched(VerifyDirectUpload::class)->first()->handle($this->direct());
+
+        $this->assertSame(self::SIZE, $this->direct()->finish($started['upload'], 5)->size);
+        $this->assertSame(0, $this->s3->count());
+    }
+
+    public function test_a_queued_refusal_is_reported_and_a_dead_job_can_start_again(): void
+    {
+        Bus::fake();
+        $started = $this->start(queued: true);
+        $this->direct()->finish($started['upload'], 5);
+        $job = Bus::dispatched(VerifyDirectUpload::class)->first();
+
+        $job->failed(null);
+        $this->direct()->finish($started['upload'], 5);
+        Bus::assertDispatchedTimes(VerifyDirectUpload::class, 2);
+
+        $this->queueParts([self::PART, 5000]);
+        $this->queue('AbortMultipartUpload');
+        $this->queue('DeleteObject');
+        $job->handle($this->direct());
+
+        $this->assertReason('size', fn () => $this->direct()->finish($started['upload'], 5));
+    }
+
+    public function test_an_upload_cancelled_while_it_is_verified_is_not_accepted(): void
+    {
+        $started = $this->start();
+        $this->queue('AbortMultipartUpload');
+        $this->direct()->abort($started['upload'], 5);
+
+        $this->queueParts([self::PART, 100]);
+        $this->queue('CompleteMultipartUpload');
+        $this->queue('HeadObject', ['ContentLength' => self::SIZE]);
+        $this->queue('GetObject', ['Body' => Utils::streamFor('plain text body')]);
+        $this->queue('DeleteObject');
+        $this->queue('DeleteObject');
+
+        $this->assertReason('gone', fn () => $this->direct()->complete($started['upload'], 5));
+        $this->assertNotContains('CopyObject', array_column($this->calls, 0));
+    }
+
+    public function test_a_config_file_published_before_a_setting_existed_still_works(): void
+    {
+        config()->set('laranail.multistorage.uploads.defaults', array_diff_key(
+            config('laranail.multistorage.uploads.defaults'),
+            ['queued' => 1, 'maxFiles' => 1],
+        ));
+
+        $this->assertTrue(UploadProfile::fromArray(UploadProfile::make()->queued()->toArray())->queued);
+    }
+
     public function test_a_ranged_download_asks_the_bucket_for_only_that_range_under_the_root(): void
     {
         $this->queue('HeadObject');
@@ -263,20 +331,20 @@ final class DirectUploadTest extends TestCase
         return $this->app->make(DirectUpload::class);
     }
 
-    private function grant(): string
+    private function grant(bool $queued = false): string
     {
         $profile = UploadProfile::make()->disk(MultiStorageDiskEnum::AMAZON_S3)->folder('docs')
-            ->allowedMimeTypes(['text/plain'])->partSize(self::PART);
+            ->allowedMimeTypes(['text/plain'])->partSize(self::PART)->queued($queued);
 
         return $this->app->make(SealedToken::class)->grant($profile, 5);
     }
 
     /** @return array{upload: string, parts: int} */
-    private function start(): array
+    private function start(bool $queued = false): array
     {
         $this->queue('CreateMultipartUpload', ['UploadId' => 'u1']);
 
-        return $this->direct()->create($this->grant(), 'notes.txt', self::SIZE, 'text/plain', 5);
+        return $this->direct()->create($this->grant($queued), 'notes.txt', self::SIZE, 'text/plain', 5);
     }
 
     private function queue(string $name, array $result = []): void
