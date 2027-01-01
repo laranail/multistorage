@@ -7,13 +7,14 @@ Two fluent services accept files under an upload profile: `Uploader` through you
 A profile says what one upload may be. It is immutable, starts from `laranail.multistorage.uploads.defaults`, and is validated on every change.
 
 ```php
+use Simtabi\Laranail\MimeTypes\Enum\MimeType;
 use Simtabi\Laranail\MultiStorage\Uploads\UploadProfile;
 use Simtabi\Laranail\MultiStorage\Enum\MultiStorageDiskEnum;
 
 $profile = UploadProfile::make()
     ->disk(MultiStorageDiskEnum::AMAZON_S3)
     ->folder("users/{$user->id}")
-    ->allowedMimeTypes(['image/jpeg', 'image/png', 'application/pdf'])
+    ->allowedMimeTypes([MimeType::IMAGE_JPEG->value, MimeType::IMAGE_PNG->value, MimeType::APPLICATION_PDF->value])
     ->maxSize(2 * 1024 ** 3)
     ->withChecksum();
 ```

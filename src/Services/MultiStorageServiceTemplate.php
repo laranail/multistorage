@@ -12,6 +12,7 @@ use SplFileInfo;
 use DateTimeInterface;
 use League\Flysystem\FilesystemAdapter;
 use League\Flysystem\Filesystem as Flysystem;
+use Simtabi\Laranail\MimeTypes\Enum\MimeType;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Simtabi\Laranail\MultiStorage\Contracts\ImageCompressor;
 use Simtabi\Laranail\MultiStorage\Enum\MultiStorageDiskEnum;
@@ -32,7 +33,7 @@ abstract class MultiStorageServiceTemplate implements MultiStorageInterface
     use ServiceConfigTrait;
 
     /** The image types TinyPNG accepts. */
-    private const array COMPRESSIBLE = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
+    private const array COMPRESSIBLE = [MimeType::IMAGE_JPEG->value, MimeType::IMAGE_PNG->value, MimeType::IMAGE_WEBP->value, MimeType::IMAGE_AVIF->value];
 
     protected string $diskName;
 
@@ -301,7 +302,7 @@ abstract class MultiStorageServiceTemplate implements MultiStorageInterface
                 'mimetype'      => $this->attempt(fn () => $disk->mimeType($target)),
             ];
 
-            if (in_array($info['mimetype'], ['image/jpeg', 'image/tiff'], true) && function_exists('exif_read_data')) {
+            if (in_array($info['mimetype'], [MimeType::IMAGE_JPEG->value, MimeType::IMAGE_TIFF->value], true) && function_exists('exif_read_data')) {
                 $info['exif'] = $this->exif((string) $disk->get($target));
             }
 

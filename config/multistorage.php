@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Simtabi\Laranail\MimeTypes\Enum\MimeType;
 use Simtabi\Laranail\MultiStorage\Enum\MultiStorageDiskEnum;
 
 // Every disk reads LARANAIL_MULTISTORAGE_* environment variables. TINIFY_API_KEY, KABATI_FOLDER and
@@ -18,12 +19,12 @@ return [
             'disk'             => null, // null uses services.default
             'folder'           => 'uploads',
             'allowedMimeTypes' => [
-                'image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif',
-                'application/pdf', 'text/plain', 'text/csv', 'application/zip',
-                'video/mp4', 'video/webm', 'video/quicktime', 'audio/mpeg', 'audio/mp4', 'audio/ogg',
-                'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+                MimeType::IMAGE_JPEG->value, MimeType::IMAGE_PNG->value, MimeType::IMAGE_GIF->value, MimeType::IMAGE_WEBP->value, MimeType::IMAGE_AVIF->value,
+                MimeType::APPLICATION_PDF->value, MimeType::TEXT_PLAIN->value, MimeType::TEXT_CSV->value, MimeType::APPLICATION_ZIP->value,
+                MimeType::VIDEO_MP4->value, MimeType::VIDEO_WEBM->value, MimeType::VIDEO_QUICKTIME->value, MimeType::AUDIO_MPEG->value, MimeType::AUDIO_MP4->value, MimeType::AUDIO_OGG->value,
+                MimeType::APPLICATION_VND_OPENXMLFORMATS_OFFICEDOCUMENT_WORDPROCESSINGML_DOCUMENT->value,
+                MimeType::APPLICATION_VND_OPENXMLFORMATS_OFFICEDOCUMENT_SPREADSHEETML_SHEET->value,
+                MimeType::APPLICATION_VND_OPENXMLFORMATS_OFFICEDOCUMENT_PRESENTATIONML_PRESENTATION->value,
             ],
             'blockedExtensions' => [
                 'php', 'php3', 'php4', 'php5', 'php7', 'php8', 'phtml', 'phps', 'phar', 'pht',

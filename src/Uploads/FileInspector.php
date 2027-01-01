@@ -6,6 +6,8 @@ namespace Simtabi\Laranail\MultiStorage\Uploads;
 
 use finfo;
 use Symfony\Component\Mime\MimeTypes;
+use Simtabi\Laranail\MimeTypes\Enum\MimeType;
+use Simtabi\Laranail\MimeTypes\MimeTypeRegistry;
 use Simtabi\Laranail\MultiStorage\Support\SafePath;
 use Simtabi\Laranail\MultiStorage\Exceptions\UploadRejected;
 
@@ -19,29 +21,19 @@ final class FileInspector
     public const int HEAD_BYTES = 1048576;
 
     /** Types a browser may execute. A wildcard never matches them. */
-    private const array ACTIVE = ['image/svg+xml', 'text/html', 'application/xhtml+xml', 'text/xml', 'application/xml', 'text/javascript', 'application/javascript'];
+    private const array ACTIVE = [MimeType::IMAGE_SVG_PLUS_XML->value, MimeType::TEXT_HTML->value, MimeType::APPLICATION_XHTML_PLUS_XML->value, MimeType::TEXT_XML->value, MimeType::APPLICATION_XML->value, MimeType::TEXT_JAVASCRIPT->value, MimeType::APPLICATION_JAVASCRIPT->value];
 
     /** Declared type => what libmagic legitimately reports for it. */
     private const array ALIASES = [
-        'application/vnd.openxmlformats-officedocument.wordprocessingml.document'   => ['application/zip'],
-        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'         => ['application/zip'],
-        'application/vnd.openxmlformats-officedocument.presentationml.presentation' => ['application/zip'],
-        'text/csv'                                                                  => ['text/plain'],
+        MimeType::APPLICATION_VND_OPENXMLFORMATS_OFFICEDOCUMENT_WORDPROCESSINGML_DOCUMENT->value   => [MimeType::APPLICATION_ZIP->value],
+        MimeType::APPLICATION_VND_OPENXMLFORMATS_OFFICEDOCUMENT_SPREADSHEETML_SHEET->value         => [MimeType::APPLICATION_ZIP->value],
+        MimeType::APPLICATION_VND_OPENXMLFORMATS_OFFICEDOCUMENT_PRESENTATIONML_PRESENTATION->value => [MimeType::APPLICATION_ZIP->value],
+        MimeType::TEXT_CSV->value                                                                  => [MimeType::TEXT_PLAIN->value],
         // libmagic calls any evenly comma-separated text CSV.
-        'text/plain' => ['text/csv'],
+        MimeType::TEXT_PLAIN->value => [MimeType::TEXT_CSV->value],
     ];
 
-    /** Names browsers and libmagic use for a type listed here under its standard one. */
-    private const array SYNONYMS = [
-        'application/x-zip-compressed' => 'application/zip',
-        'image/jpg'                    => 'image/jpeg',
-        'image/pjpeg'                  => 'image/jpeg',
-        'audio/mp3'                    => 'audio/mpeg',
-        'audio/x-m4a'                  => 'audio/mp4',
-        'application/csv'              => 'text/csv',
-    ];
-
-    private const array MEASURABLE = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+    private const array MEASURABLE = [MimeType::IMAGE_JPEG->value, MimeType::IMAGE_PNG->value, MimeType::IMAGE_GIF->value, MimeType::IMAGE_WEBP->value];
 
     /** The standard name of a declared or detected type. */
     public function canonical(string $mime, string $name): string
@@ -49,11 +41,11 @@ final class FileInspector
         $mime = strtolower(trim($mime));
 
         // Windows browsers report .csv as an Excel type.
-        if ($mime === 'application/vnd.ms-excel' && str_ends_with(strtolower($name), '.csv')) {
-            return 'text/csv';
+        if ($mime === MimeType::APPLICATION_VND_MS_EXCEL->value && str_ends_with(strtolower($name), '.csv')) {
+            return MimeType::TEXT_CSV->value;
         }
 
-        return self::SYNONYMS[$mime] ?? $mime;
+        return MimeTypeRegistry::ALIASES[$mime] ?? $mime;
     }
 
     /** Checks possible before any byte is stored. Returns the cleaned filename. */

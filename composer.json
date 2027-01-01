@@ -51,6 +51,7 @@
         "illuminate/routing": "^13.0",
         "illuminate/support": "^13.0",
         "illuminate/view": "^13.0",
+        "laranail/mime-types": "^0.1",
         "laranail/package-tools": "^0.1.10",
         "league/flysystem-aws-s3-v3": "^3.22",
         "psr/log": "^3.0",
@@ -124,6 +125,18 @@
         {
             "type": "vcs",
             "url": "https://github.com/laranail/package-tools"
+        },
+        {
+            "type": "vcs",
+            "url": "https://github.com/laranail/console"
+        },
+        {
+            "type": "vcs",
+            "url": "https://github.com/laranail/enumerator"
+        },
+        {
+            "type": "vcs",
+            "url": "https://github.com/laranail/mime-types"
         },
         {
             "type": "composer",
