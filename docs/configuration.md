@@ -19,6 +19,10 @@ stops being read in the next minor after 0.1.
 | `services.default` | The disk used when none is passed (`LARANAIL_MULTISTORAGE_DEFAULT`, default `local`). |
 | `services.all.<disk>` | Per-disk entry: `name`, `url`, and a `config` block of settings. |
 | `use_path_style_endpoint` | Read by `ServiceConfigTrait::isUsePathStyleEndpoint()`. Each disk's own `use_path_style_endpoint` setting is what its client uses. |
+| `uploads.clamav.address`, `uploads.clamav.timeout` | Turns on [virus scanning](tools/uploads.md#virus-scanning) (`LARANAIL_MULTISTORAGE_CLAMAV`). |
+| `uploads.defaults` | What every [upload profile](tools/uploads.md) starts from. |
+| `http.enabled` | Turns on the [HTTP API](tools/http-api.md) (`LARANAIL_MULTISTORAGE_HTTP`; default off). |
+| `http.prefix`, `http.upload_middleware`, `http.download_middleware` | Where the routes live and what guards them. |
 
 ## Disks
 

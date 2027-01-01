@@ -7,7 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- With a folder set, a path or folder name containing a `..` segment now throws
+  `MultiStorageException`. Before, `setFolder('users/5')` followed by `../6/file` read user 6's file.
+- `FileSecurityUtility::sanitizeFilePath()` now removes the leading dots of the first segment too,
+  so `.htaccess` is no longer returned as a hidden file.
+- **Behaviour change:** the DigitalOcean Spaces disk no longer defaults to public files. Set
+  `LARANAIL_MULTISTORAGE_DO_VISIBILITY=public` to keep the old behaviour. A config file published
+  earlier still says `public` until you change it.
+
+### Fixed
+
+- **Behaviour change:** `delete`, `retrieve`, `exists`, `copy`, `move`, `copyTo`, `url`,
+  `temporaryUrl` and `fetchFileInfo` raise `FileOperationFailed`, a `MultiStorageException` that is
+  also a Flysystem `FilesystemException`. Code catching a narrower Flysystem class must change.
+- A paused JavaScript upload keeps `start()` pending instead of rejecting it, and stops even with
+  a transport that ignores the abort signal.
+- OneDrive rebuilds its client when the access token is renewed, so long-running workers no longer
+  fail once the first token expires.
+
 ### Added
+
+- A server-side file limit per grant: the `maxFiles` profile setting, 20 by default.
+- `ClamAvScanner`, turned on by `LARANAIL_MULTISTORAGE_CLAMAV`.
+- `UploadProfile`, a fluent and immutable description of what an upload may be, with safe defaults
+  under `uploads.defaults`.
+- `Uploader` (through the application, any disk) and `DirectUpload` (S3 multipart straight to the
+  bucket), with content-based type checks, generated names, part-size verification and hooks for a
+  quota and a file scanner. Both raise `UploadCompleted`.
+- `Downloader`: streamed downloads with ranges, safe headers, signed URLs and expiring links.
+- An optional JSON API, off by default (`LARANAIL_MULTISTORAGE_HTTP`), and encrypted upload grants.
+- Dependency-free `uploader.js` and `downloader.js`, and `<x-laranail-multistorage::uploader />`.
+- `ext-fileinfo`, `ext-mbstring`, `aws/aws-sdk-php`, `illuminate/routing`, `illuminate/view`,
+  `symfony/http-foundation` and `symfony/mime` are declared in `require`.
 
 - **Every disk works.** One implementation of every operation, in `MultiStorageServiceTemplate`,
   runs against the Laravel filesystem each disk builds on first use. Until now twelve of the fourteen

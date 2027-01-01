@@ -19,6 +19,9 @@ How a disk is selected and an operation is dispatched. See the [Documentation in
   Dropbox, Microsoft Graph and Box require, and caches them.
 - **`Contracts\ImageCompressor`** — what `withCompression()` calls; bound to `TinifyCompressor`.
 - **`ServiceConfigTrait`** — resolves a disk's entry from `config('laranail.multistorage.*')`.
+- **`Uploads\*`, `Downloads\Downloader`** — profile-checked uploads and safe downloads; the routes in
+  `routes/api.php` and the JavaScript clients are thin layers over them. Upload state travels in
+  encrypted tokens (`Support\SealedToken`), so there are no tables.
 
 ## Flow
 

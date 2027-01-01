@@ -28,7 +28,7 @@ Every disk shares one implementation of these, so they behave the same on all of
 
 | Method | Returns | Purpose |
 |--------|---------|---------|
-| `setFolder(?string $folder = null)` / `getFolder()` | `static` / `?string` | Prefix every path with a folder; no argument uses `root_folder_name`. Unset by default. |
+| `setFolder(?string $folder = null)` / `getFolder()` | `static` / `?string` | Prefix every path with a folder; no argument uses `root_folder_name`. Unset by default. With a folder set, a `..` segment is refused. |
 | `upload(string $path, mixed $content)` | `static` | Write a string, a stream, or a file (`UploadedFile`, `SplFileInfo`). |
 | `update(string $path, mixed $content)` | `static` | Overwrite `$path`. |
 | `retrieve(string $path)` | `?string` | The contents, or `null` when the file does not exist. |
@@ -64,6 +64,10 @@ $storage->delete('avatar.png');
 `withCompression()` sends PNG, JPEG, WebP and AVIF content through the bound `ImageCompressor` before
 it is written; other content is written unchanged. The default compressor is TinyPNG, keyed by
 `tinify_key`. Bind your own `Simtabi\Laranail\MultiStorage\Contracts\ImageCompressor` to use another.
+
+## Errors
+
+Every operation raises `Exceptions\MultiStorageException`. A failure from the disk itself is a `FileOperationFailed`, with the disk's exception as `getPrevious()`. It also implements Flysystem's `FilesystemException`; code catching a narrower Flysystem class such as `UnableToReadFile` should catch `FileOperationFailed` instead.
 
 ---
 
