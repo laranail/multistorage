@@ -29,7 +29,20 @@ final class MultiStorageServiceProvider extends PackageServiceProvider
         $package
             ->name('laranail/multistorage')
             ->setPublishTagId('multistorage')
-            ->hasConfigFile('multistorage');
+            ->hasConfigFile('multistorage')
+            ->hasViews()
+            ->hasRoutesWhen('laranail.multistorage.http.enabled', 'api');
+    }
+
+    #[Override]
+    public function packageBooted(): void
+    {
+        if ($this->app->runningInConsole()) {
+            $this->publishes(
+                [dirname(__DIR__, 2) . '/resources/assets' => public_path('vendor/laranail/multistorage/assets')],
+                'laranail::multistorage-assets',
+            );
+        }
     }
 
     #[Override]

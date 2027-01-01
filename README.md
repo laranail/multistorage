@@ -63,6 +63,17 @@ The full walkthrough is in [Getting started](docs/getting-started.md); everythin
 
 Full documentation is at **[opensource.simtabi.com/documentation/laranail/multistorage](https://opensource.simtabi.com/documentation/laranail/multistorage/)** — installation, getting started, the fluent API, the supported disks, image compression, and configuration.
 
+### Reference
+
+- [Uploads](docs/tools/uploads.md) — profiles, validation, server and direct multipart uploads.
+- [Downloads](docs/tools/downloads.md) — safe streaming, ranges and expiring links.
+- [HTTP API](docs/tools/http-api.md) — the optional JSON routes and grants.
+- [JavaScript clients](docs/tools/javascript.md) — headless uploader, downloader and the Blade component.
+
+### Recipes
+
+- [Upload directly to S3](docs/recipes/upload-directly-to-s3.md) — bucket setup and the component.
+
 ## Stability
 
 Pre-1.0. Every disk is implemented and each one's construction and settings are tested; the shared

@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `UploadProfile`, a fluent and immutable description of what an upload may be, with safe defaults
+  under `uploads.defaults`.
+- `Uploader` (through the application, any disk) and `DirectUpload` (S3 multipart straight to the
+  bucket), with content-based type checks, generated names, part-size verification and hooks for a
+  quota and a file scanner. Both raise `UploadCompleted`.
+- `Downloader`: streamed downloads with ranges, safe headers, signed URLs and expiring links.
+- An optional JSON API, off by default (`LARANAIL_MULTISTORAGE_HTTP`), and encrypted upload grants.
+- Dependency-free `uploader.js` and `downloader.js`, and `<x-laranail-multistorage::uploader />`.
+- `ext-fileinfo`, `ext-mbstring`, `aws/aws-sdk-php`, `illuminate/routing`, `illuminate/view`,
+  `symfony/http-foundation` and `symfony/mime` are declared in `require`.
+
 - **Every disk works.** One implementation of every operation, in `MultiStorageServiceTemplate`,
   runs against the Laravel filesystem each disk builds on first use. Until now twelve of the fourteen
   disks were stubs whose `upload` and `delete` did nothing and whose `retrieve`/`exists`/`copy`/`move`

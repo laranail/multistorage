@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\MultiStorage\Services;
 
+use Aws\S3\S3Client;
 use Illuminate\Support\Facades\Storage;
 use League\Flysystem\AwsS3V3\AwsS3V3Adapter;
 use Illuminate\Contracts\Filesystem\Filesystem;
+use Simtabi\Laranail\MultiStorage\Contracts\SupportsDirectUpload;
 
 /**
  * One implementation for every store that speaks the S3 API.
@@ -20,8 +22,31 @@ use Illuminate\Contracts\Filesystem\Filesystem;
  * visibility, use_path_style_endpoint, retain_visibility, token, and `options` (merged into the S3 client's
  * constructor arguments, e.g. timeouts).
  */
-abstract class S3CompatibleService extends MultiStorageServiceTemplate
+abstract class S3CompatibleService extends MultiStorageServiceTemplate implements SupportsDirectUpload
 {
+    public function multipartClient(): S3Client
+    {
+        return $this->filesystem()->getClient();
+    }
+
+    public function bucket(): string
+    {
+        return (string) $this->setting('bucket');
+    }
+
+    /** Flysystem adds the disk's root itself; a direct SDK call has to. */
+    public function objectKey(string $path): string
+    {
+        return $this->keyFor($this->path($path));
+    }
+
+    public function keyFor(string $target): string
+    {
+        $root = trim((string) $this->setting('root', ''), '/');
+
+        return ($root === '' ? '' : $root . '/') . $target;
+    }
+
     /**
      * The disk configuration handed to Laravel's s3 driver.
      */

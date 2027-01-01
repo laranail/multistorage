@@ -12,6 +12,45 @@ return [
 
     'root_folder_name' => env('LARANAIL_MULTISTORAGE_ROOT_FOLDER', env('KABATI_FOLDER', 'kabati')),
 
+    // Defaults every UploadProfile starts from. A profile may override any of them per use.
+    'uploads' => [
+        'defaults' => [
+            'disk'             => null, // null uses services.default
+            'folder'           => 'uploads',
+            'allowedMimeTypes' => [
+                'image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif',
+                'application/pdf', 'text/plain', 'text/csv', 'application/zip',
+                'video/mp4', 'video/webm', 'video/quicktime', 'audio/mpeg', 'audio/mp4', 'audio/ogg',
+                'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+            ],
+            'blockedExtensions' => [
+                'php', 'php3', 'php4', 'php5', 'php7', 'php8', 'phtml', 'phps', 'phar', 'pht',
+                'cgi', 'pl', 'py', 'rb', 'sh', 'bash', 'exe', 'dll', 'com', 'bat', 'cmd', 'msi', 'scr',
+                'jar', 'jsp', 'asp', 'aspx', 'htaccess', 'htm', 'html', 'xhtml', 'svg', 'svgz', 'js', 'mjs',
+            ],
+            'maxSize'        => 100 * 1024 * 1024,
+            'minSize'        => 1,
+            'partSize'       => 10 * 1024 * 1024,
+            'concurrency'    => 4,
+            'urlTtl'         => 900,
+            'ttl'            => 86400,
+            'maxImagePixels' => 50_000_000,
+            'visibility'     => 'private',
+            'checksum'       => false,
+        ],
+    ],
+
+    // The JSON API the browser clients talk to. Off until you turn it on. For a token API, set the
+    // middleware to e.g. ['api', 'auth:sanctum', 'throttle:600,1'].
+    'http' => [
+        'enabled'             => env('LARANAIL_MULTISTORAGE_HTTP', false),
+        'prefix'              => 'laranail/multistorage',
+        'upload_middleware'   => ['web', 'auth', 'throttle:600,1'],
+        'download_middleware' => ['web', 'auth', 'throttle:120,1'],
+    ],
+
     'services' => [
         'default' => env('LARANAIL_MULTISTORAGE_DEFAULT', MultiStorageDiskEnum::LOCAL_DISK->value),
         'all'     => [
