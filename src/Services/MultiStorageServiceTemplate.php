@@ -75,6 +75,10 @@ abstract class MultiStorageServiceTemplate implements MultiStorageInterface
 
         $folderName = trim((string) $folderName, '/');
 
+        if ($folderName !== '') {
+            $this->refuseTraversal($folderName);
+        }
+
         $this->rootFolderName = $folderName === '' ? null : $folderName . '/';
 
         return $this;
@@ -115,13 +119,22 @@ abstract class MultiStorageServiceTemplate implements MultiStorageInterface
     }
 
     /**
-     * The path as stored: the folder set with setFolder(), then the path.
+     * The path as stored: the folder set with setFolder(), then the path. With a folder set, a path
+     * with a `..` segment is refused, because it would reach outside that folder.
+     *
+     * @throws MultiStorageException
      */
     public function path(string $path): string
     {
         $path = ltrim($path, '/');
 
-        return $this->rootFolderName === null ? $path : $this->rootFolderName . $path;
+        if ($this->rootFolderName === null) {
+            return $path;
+        }
+
+        $this->refuseTraversal($path);
+
+        return $this->rootFolderName . $path;
     }
 
     /**
@@ -354,6 +367,18 @@ abstract class MultiStorageServiceTemplate implements MultiStorageInterface
         $config += ['throw' => true];
 
         return new LaravelFilesystemAdapter(new Flysystem($adapter, $config), $adapter, $config);
+    }
+
+    /**
+     * Backslashes count as separators, as Flysystem treats them.
+     *
+     * @throws MultiStorageException
+     */
+    private function refuseTraversal(string $path): void
+    {
+        if (in_array('..', explode('/', str_replace('\\', '/', $path)), true)) {
+            throw new MultiStorageException("The path [{$path}] leaves its folder.");
+        }
     }
 
     private function compressed(string $content): string

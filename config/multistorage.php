@@ -179,7 +179,7 @@ return [
                     'url'                     => env('LARANAIL_MULTISTORAGE_DO_URL', env('DO_URL')),
                     'endpoint'                => env('LARANAIL_MULTISTORAGE_DO_ENDPOINT', env('DO_ENDPOINT')),
                     'use_path_style_endpoint' => env('LARANAIL_MULTISTORAGE_DO_PATH_STYLE', env('DO_USE_PATH_STYLE_ENDPOINT', false)),
-                    'visibility'              => env('LARANAIL_MULTISTORAGE_DO_VISIBILITY', env('DO_VISIBILITY', 'public')),
+                    'visibility'              => env('LARANAIL_MULTISTORAGE_DO_VISIBILITY', env('DO_VISIBILITY')),
                 ],
             ],
             MultiStorageDiskEnum::MINIO->value => [

@@ -22,9 +22,24 @@ use Simtabi\Laranail\MultiStorage\Services\MultiStorageServiceTemplate;
  */
 class MicrosoftOneDriveService extends MultiStorageServiceTemplate
 {
+    /** The token the current filesystem was built with. */
+    private ?string $token = null;
+
     public function __construct(array $config, ?MultiStorageDiskEnum $diskName = null)
     {
         parent::__construct($config, $diskName);
+    }
+
+    /**
+     * The Graph client takes its token once, so the filesystem is rebuilt when the token is renewed.
+     */
+    public function filesystem(): Filesystem
+    {
+        if ($this->filesystem !== null && $this->token !== null && $this->accessToken() !== $this->token) {
+            $this->filesystem = null;
+        }
+
+        return parent::filesystem();
     }
 
     protected function buildFilesystem(): Filesystem
@@ -33,11 +48,16 @@ class MicrosoftOneDriveService extends MultiStorageServiceTemplate
         $this->requireSettings(['drive']);
 
         $graph = new Graph;
-        $graph->setAccessToken($this->accessToken());
+        $graph->setAccessToken($this->issueToken());
 
         return $this->wrap(new OneDriveAdapter($graph, (string) $this->setting('drive'), [
             'directory_type' => (string) $this->setting('directory_type', 'drives'),
         ]));
+    }
+
+    protected function issueToken(): string
+    {
+        return $this->token = $this->accessToken();
     }
 
     protected function accessToken(): string

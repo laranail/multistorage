@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- With a folder set, a path or folder name containing a `..` segment now throws
+  `MultiStorageException`. Before, `setFolder('users/5')` followed by `../6/file` read user 6's file.
+- `FileSecurityUtility::sanitizeFilePath()` now removes the leading dots of the first segment too,
+  so `.htaccess` is no longer returned as a hidden file.
+- **Behaviour change:** the DigitalOcean Spaces disk no longer defaults to public files. Set
+  `LARANAIL_MULTISTORAGE_DO_VISIBILITY=public` to keep the old behaviour. A config file published
+  earlier still says `public` until you change it.
+
+### Fixed
+
+- OneDrive rebuilds its client when the access token is renewed, so long-running workers no longer
+  fail once the first token expires.
+
 ### Added
 
 - `UploadProfile`, a fluent and immutable description of what an upload may be, with safe defaults

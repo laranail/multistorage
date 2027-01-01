@@ -28,7 +28,7 @@ Every disk shares one implementation of these, so they behave the same on all of
 
 | Method | Returns | Purpose |
 |--------|---------|---------|
-| `setFolder(?string $folder = null)` / `getFolder()` | `static` / `?string` | Prefix every path with a folder; no argument uses `root_folder_name`. Unset by default. |
+| `setFolder(?string $folder = null)` / `getFolder()` | `static` / `?string` | Prefix every path with a folder; no argument uses `root_folder_name`. Unset by default. With a folder set, a `..` segment is refused. |
 | `upload(string $path, mixed $content)` | `static` | Write a string, a stream, or a file (`UploadedFile`, `SplFileInfo`). |
 | `update(string $path, mixed $content)` | `static` | Overwrite `$path`. |
 | `retrieve(string $path)` | `?string` | The contents, or `null` when the file does not exist. |

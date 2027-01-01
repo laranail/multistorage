@@ -22,7 +22,7 @@ class FileSecurityUtility
         $sanitizedPath = preg_replace('/[^a-zA-Z0-9\-\._\/]/', '', $sanitizedPath);
 
         // Prevent hidden files (files starting with a dot) as they could be .htaccess or similar
-        return preg_replace('/\/\./', '/', $sanitizedPath);
+        return preg_replace('#(^|/)\.+#', '$1', $sanitizedPath);
     }
 
     /**

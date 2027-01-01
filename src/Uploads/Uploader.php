@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\MultiStorage\Uploads;
 
+use Throwable;
 use Illuminate\Support\Str;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Contracts\Events\Dispatcher;
@@ -13,6 +14,7 @@ use Simtabi\Laranail\MultiStorage\Contracts\FileScanner;
 use Simtabi\Laranail\MultiStorage\Contracts\UploadQuota;
 use Simtabi\Laranail\MultiStorage\Events\UploadCompleted;
 use Simtabi\Laranail\MultiStorage\Exceptions\UploadRejected;
+use Simtabi\Laranail\MultiStorage\Exceptions\MultiStorageException;
 
 /**
  * Upload through the application, to any disk. Headless: no request, view or route needed.
@@ -108,15 +110,20 @@ final class Uploader
 
             $service = $profile->disk === null ? $this->storage->getService() : $this->storage->disk($profile->disk);
             $path = ltrim($profile->folder . '/' . Str::uuid() . '.' . $type['extension'], '/');
-            $service->upload($path, $stream);
-
-            if ($profile->visibility === 'public') {
-                $service->filesystem()->setVisibility($service->path($path), 'public');
-            }
+            // Written with the visibility, so a private file is never public on a public disk.
+            $written = $service->filesystem()->put($service->path($path), $stream, ['visibility' => $profile->visibility]);
+        } catch (MultiStorageException $e) {
+            throw $e;
+        } catch (Throwable $e) {
+            throw new MultiStorageException("Could not write the upload: {$e->getMessage()}", 0, $e);
         } finally {
             if (is_resource($stream)) {
                 fclose($stream);
             }
+        }
+
+        if ($written === false) {
+            throw new MultiStorageException('Could not write the upload.');
         }
 
         $disk = $profile->disk ?? (string) config('laranail.multistorage.services.default', 'local');
