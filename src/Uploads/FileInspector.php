@@ -27,6 +27,8 @@ final class FileInspector
         'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'         => ['application/zip'],
         'application/vnd.openxmlformats-officedocument.presentationml.presentation' => ['application/zip'],
         'text/csv'                                                                  => ['text/plain'],
+        // libmagic calls any evenly comma-separated text CSV.
+        'text/plain' => ['text/csv'],
     ];
 
     /** Names browsers and libmagic use for a type listed here under its standard one. */
@@ -111,14 +113,22 @@ final class FileInspector
             }
         }
 
-        $known = MimeTypes::getDefault()->getExtensions($mime);
-        $extension = in_array($extension, $known, true) ? $extension : ($known[0] ?? 'bin');
+        $extension = $this->extensionFor($mime, $name);
 
         if (in_array($extension, $profile->blockedExtensions, true)) {
             throw new UploadRejected('extension', 'This file type is not allowed.');
         }
 
         return ['mime' => $mime, 'extension' => $extension];
+    }
+
+    /** The extension to store a file of this type under: the name's own when it fits the type. */
+    public function extensionFor(string $mime, string $name): string
+    {
+        $extension = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+        $known = MimeTypes::getDefault()->getExtensions($this->canonical($mime, $name));
+
+        return in_array($extension, $known, true) ? $extension : ($known[0] ?? 'bin');
     }
 
     private function assertAllowed(UploadProfile $profile, string $mime): void

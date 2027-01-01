@@ -44,6 +44,14 @@ $profile = UploadProfile::make()
 
 Type detection is not a malware scan. A zip, PDF or office file can be valid and hostile; bind a scanner if that matters.
 
+## Where direct uploads wait
+
+Parts are assembled under `.pending/` (below the disk's `root`) and the file moves to its own key only after every check passed. A file that fails a check is deleted. If the scanner or the store fails, the object stays under `.pending/`: the client can retry, `abort()` removes it, and the [lifecycle rule](../recipes/upload-directly-to-s3.md) expires it. Never make that prefix public.
+
+Checks run inside the `complete` request. With a checksum or scanner the whole file is downloaded there, so set `maxSize` to what your gateway timeout allows.
+
+A signed part URL does not fix the part's size. Sizes are checked at `complete`, so a client that never completes can store more than `maxSize` until the lifecycle rule removes it. A grant may have only `maxFiles` uploads unfinished at once.
+
 ## File limit
 
 The server counts accepted files per grant in the default cache, so the cache must be shared by every server and must outlive a request: `array` and `null` enforce nothing across requests. Removing a file from the form does not free its place. Headless server uploads are counted only when you give an id: `$uploader->using($profile)->under($id)`.

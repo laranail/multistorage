@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\MultiStorage\Uploads;
 
+use Throwable;
 use Aws\S3\S3Client;
 use Illuminate\Support\Str;
 use Aws\S3\Exception\S3Exception;
@@ -23,6 +24,10 @@ use Simtabi\Laranail\MultiStorage\Exceptions\MultiStorageException;
  * The server side of an S3 multipart upload whose bytes go straight from the client to the bucket.
  * Headless: the HTTP routes are a thin wrapper over these five methods.
  *
+ * The parts are assembled under PENDING, and the file is moved to its own key only after every check
+ * passed. So an unchecked object never sits at a usable path, and a repeated request can never delete
+ * an accepted file.
+ *
  * All state is in the upload token, so there is no table to migrate.
  */
 final readonly class DirectUpload
@@ -30,6 +35,9 @@ final readonly class DirectUpload
     public const int MAX_PARTS = 10000;
 
     public const int SIGN_BATCH = 100;
+
+    /** Where unchecked uploads live. Give this prefix (under the disk's root) a lifecycle expiry. */
+    public const string PENDING = '.pending/';
 
     public function __construct(
         private MultiStorage $storage,
@@ -60,16 +68,25 @@ final readonly class DirectUpload
         $disk = $profile->disk ?? (string) config('laranail.multistorage.services.default', 'local');
         $service = $this->service($disk);
 
-        $extension = strtolower(pathinfo($name, PATHINFO_EXTENSION));
-        $extension = preg_match('/^[a-z0-9]{1,10}$/', $extension) === 1 ? $extension : 'bin';
-        $path = ltrim($profile->folder . '/' . Str::uuid() . '.' . $extension, '/');
+        $path = ltrim($profile->folder . '/' . Str::uuid() . '.' . $this->inspector->extensionFor($mime, $name), '/');
 
-        $id = (string) $service->multipartClient()->createMultipartUpload([
-            'Bucket'             => $service->bucket(),
-            'Key'                => $service->objectKey($path),
-            'ContentType'        => $mime,
-            'ContentDisposition' => 'attachment',
-        ])['UploadId'];
+        // A grant can only have as many uploads unfinished as it may have files.
+        if ($profile->maxFiles !== null) {
+            $this->slots->take("pending:{$data['id']}", $profile->maxFiles, $path, $profile->ttl * 2);
+        }
+
+        try {
+            $id = (string) $service->multipartClient()->createMultipartUpload([
+                'Bucket'             => $service->bucket(),
+                'Key'                => $service->objectKey(self::PENDING . $path),
+                'ContentType'        => $mime,
+                'ContentDisposition' => 'attachment',
+            ])['UploadId'];
+        } catch (Throwable $e) {
+            $this->releasePending($profile, $data['id'], $path);
+
+            throw $e;
+        }
 
         $partSize = max($profile->partSize, (int) ceil($size / self::MAX_PARTS));
         $upload = compact('disk', 'path', 'id', 'name', 'size', 'mime', 'partSize') + ['profile' => $profile->toArray(), 'grant' => $data['id']];
@@ -129,60 +146,102 @@ final readonly class DirectUpload
     }
 
     /**
-     * Assemble the file and verify it. Safe to call again after a lost response. A file that fails
-     * any check is removed from the bucket before the exception is thrown.
+     * Assemble the file, verify it, then move it into place. Safe to call again after a lost response
+     * or a failure. A file that fails a check is removed before the exception is thrown.
      */
     public function complete(string $upload, int|string|null $userId = null): StoredFile
     {
-        [$u, $profile, , $client, $target] = $this->open($upload, $userId);
-        $multipart = $target + ['UploadId' => $u['id']];
+        [$u, $profile, , $client, $pending, $final] = $this->open($upload, $userId);
+        $multipart = $pending + ['UploadId' => $u['id']];
 
         try {
             $parts = $this->listParts($client, $multipart);
         } catch (S3Exception $e) {
-            if ($e->getAwsErrorCode() !== 'NoSuchUpload' || ! $client->doesObjectExistV2($target['Bucket'], $target['Key'])) {
+            if ($e->getAwsErrorCode() !== 'NoSuchUpload') {
+                throw $e;
+            }
+
+            // Already accepted: answer again, and leave whatever the application did with it alone.
+            if ($client->doesObjectExistV2($final['Bucket'], $final['Key'])) {
+                return $this->report($this->accepted($client, $final, $u, $profile), $userId);
+            }
+
+            if (! $client->doesObjectExistV2($pending['Bucket'], $pending['Key'])) {
                 throw $this->gone($e);
             }
 
             $parts = null;
         }
 
-        if ($parts !== null) {
-            $this->assertParts($parts, $u, $client, $multipart);
-            $client->completeMultipartUpload($multipart + ['MultipartUpload' => [
-                'Parts' => array_map(static fn (array $p): array => ['PartNumber' => $p['number'], 'ETag' => $p['etag']], $parts),
-            ]]);
-        }
-
         try {
-            $file = $this->verify($client, $target, $u, $profile, $userId);
+            if ($parts !== null) {
+                $this->assertParts($parts, $u, $client, $multipart);
+                $client->completeMultipartUpload($multipart + ['MultipartUpload' => [
+                    'Parts' => array_map(static fn (array $p): array => ['PartNumber' => $p['number'], 'ETag' => $p['etag']], $parts),
+                ]]);
+            }
+
+            $file = $this->verify($client, $pending, $u, $profile, $userId);
         } catch (UploadRejected $e) {
-            $client->deleteObject($target);
+            // A missing part can still arrive; anything else is final.
+            if ($e->reason !== 'incomplete') {
+                $client->deleteObject($pending);
+                $this->releasePending($profile, $u['grant'], $u['path']);
+            }
 
             throw $e;
         }
 
+        $client->copy($pending['Bucket'], $pending['Key'], $final['Bucket'], $final['Key'], 'private');
+        $client->deleteObject($pending);
+        $this->releasePending($profile, $u['grant'], $u['path']);
+
+        return $this->report($file, $userId);
+    }
+
+    /** Discard an upload that was not accepted. An accepted file is left alone. */
+    public function abort(string $upload, int|string|null $userId = null): void
+    {
+        [$u, $profile, , $client, $pending] = $this->open($upload, $userId);
+
+        try {
+            $client->abortMultipartUpload($pending + ['UploadId' => $u['id']]);
+        } catch (S3Exception $e) {
+            if ($e->getAwsErrorCode() !== 'NoSuchUpload') {
+                throw $e;
+            }
+
+            // Assembled but never accepted, for instance because the scanner was down.
+            $client->deleteObject($pending);
+        }
+
+        $this->releasePending($profile, $u['grant'], $u['path']);
+    }
+
+    private function report(StoredFile $file, int|string|null $userId): StoredFile
+    {
         $this->events->dispatch(new UploadCompleted($file, $userId === null ? null : (string) $userId));
 
         return $file;
     }
 
-    /** Discard an unfinished upload. A finished one is left alone. */
-    public function abort(string $upload, int|string|null $userId = null): void
+    private function accepted(S3Client $client, array $final, array $u, UploadProfile $profile): StoredFile
     {
-        [$u, , , $client, $target] = $this->open($upload, $userId);
+        $size = (int) $client->headObject($final)['ContentLength'];
+        $checksum = $profile->checksum ? $this->cache->get('laranail-multistorage:checksum:' . $u['id']) : null;
 
-        try {
-            $client->abortMultipartUpload($target + ['UploadId' => $u['id']]);
-        } catch (S3Exception $e) {
-            if ($e->getAwsErrorCode() !== 'NoSuchUpload') {
-                throw $e;
-            }
+        return new StoredFile($u['disk'], $u['path'], $u['name'], $size, $u['mime'], $checksum);
+    }
+
+    private function releasePending(UploadProfile $profile, string $grant, string $path): void
+    {
+        if ($profile->maxFiles !== null) {
+            $this->slots->release("pending:{$grant}", $profile->maxFiles, $path);
         }
     }
 
     /**
-     * @return array{array<string, mixed>, UploadProfile, SupportsDirectUpload, S3Client, array{Bucket: string, Key: string}}
+     * @return array{array<string, mixed>, UploadProfile, SupportsDirectUpload, S3Client, array{Bucket: string, Key: string}, array{Bucket: string, Key: string}}
      */
     private function open(string $upload, int|string|null $userId): array
     {
@@ -194,6 +253,7 @@ final readonly class DirectUpload
             UploadProfile::fromArray($u['profile']),
             $service,
             $service->multipartClient(),
+            ['Bucket' => $service->bucket(), 'Key' => $service->objectKey(self::PENDING . $u['path'])],
             ['Bucket' => $service->bucket(), 'Key' => $service->objectKey($u['path'])],
         ];
     }
@@ -266,11 +326,7 @@ final readonly class DirectUpload
         }
 
         // A repeated "complete" must not count an accepted file against the quota and delete it.
-        $accepted = 'laranail-multistorage:accepted:' . $u['id'];
-
-        if (! $this->cache->has($accepted)) {
-            $this->checkQuota($userId, $size);
-        }
+        $this->checkQuota($userId, $size);
 
         $scan = $this->container->bound(FileScanner::class);
         $checksum = null;
@@ -300,7 +356,9 @@ final readonly class DirectUpload
             $this->slots->take($u['grant'], $profile->maxFiles, $u['path'], $profile->ttl * 2);
         }
 
-        $this->cache->put($accepted, true, $profile->ttl * 2);
+        if ($checksum !== null) {
+            $this->cache->put('laranail-multistorage:checksum:' . $u['id'], $checksum, $profile->ttl * 2);
+        }
 
         return new StoredFile($u['disk'], $u['path'], $u['name'], $size, $type['mime'], $checksum);
     }

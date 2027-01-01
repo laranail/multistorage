@@ -7,8 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2027-01-01
+
 ### Security
 
+- Direct uploads are assembled under `.pending/` and moved into place only after every check, so
+  an unchecked object never sits at a usable path. Add a lifecycle expiry for that prefix.
+- Repeating `complete` can no longer delete an accepted file.
+- A grant may have only `maxFiles` direct uploads unfinished at once.
 - With a folder set, a path or folder name containing a `..` segment now throws
   `MultiStorageException`. Before, `setFolder('users/5')` followed by `../6/file` read user 6's file.
 - `FileSecurityUtility::sanitizeFilePath()` now removes the leading dots of the first segment too,
@@ -16,16 +22,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Behaviour change:** the DigitalOcean Spaces disk no longer defaults to public files. Set
   `LARANAIL_MULTISTORAGE_DO_VISIBILITY=public` to keep the old behaviour. A config file published
   earlier still says `public` until you change it.
-
-### Fixed
-
-- **Behaviour change:** `delete`, `retrieve`, `exists`, `copy`, `move`, `copyTo`, `url`,
-  `temporaryUrl` and `fetchFileInfo` raise `FileOperationFailed`, a `MultiStorageException` that is
-  also a Flysystem `FilesystemException`. Code catching a narrower Flysystem class must change.
-- A paused JavaScript upload keeps `start()` pending instead of rejecting it, and stops even with
-  a transport that ignores the abort signal.
-- OneDrive rebuilds its client when the access token is renewed, so long-running workers no longer
-  fail once the first token expires.
 
 ### Added
 
@@ -41,6 +37,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dependency-free `uploader.js` and `downloader.js`, and `<x-laranail-multistorage::uploader />`.
 - `ext-fileinfo`, `ext-mbstring`, `aws/aws-sdk-php`, `illuminate/routing`, `illuminate/view`,
   `symfony/http-foundation` and `symfony/mime` are declared in `require`.
+
+### Fixed
+
+- Full downloads from S3 disks stream instead of fetching the whole object first.
+- A comma-separated `.txt` file is no longer refused; the stored extension follows the type.
+- `Uploader` ignores a folder set on the shared default disk.
+- The JavaScript uploader gives the same file added twice two uploads, never asks for more than
+  100 part URLs, and the component's Remove button cannot be counted twice.
+- **Behaviour change:** `delete`, `retrieve`, `exists`, `copy`, `move`, `copyTo`, `url`,
+  `temporaryUrl` and `fetchFileInfo` raise `FileOperationFailed`, a `MultiStorageException` that is
+  also a Flysystem `FilesystemException`. Code catching a narrower Flysystem class must change.
+- A paused JavaScript upload keeps `start()` pending instead of rejecting it, and stops even with
+  a transport that ignores the abort signal.
+- OneDrive rebuilds its client when the access token is renewed, so long-running workers no longer
+  fail once the first token expires.
+- The FTP and SFTP disks failed with an error when an application had an adapter older than 3.13, because
+  Laravel 13 passes an option those do not know. Composer now refuses `league/flysystem-ftp` and
+  `league/flysystem-sftp-v3` below 3.13 beside this package.
+
+## [0.1.0] - 2026-10-19
+
+### Added
 
 - **Every disk works.** One implementation of every operation, in `MultiStorageServiceTemplate`,
   runs against the Laravel filesystem each disk builds on first use. Until now twelve of the fourteen
@@ -70,7 +88,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Support\MultiStorageConfig`, the one place that knows the config key (`KEY`), its deprecated bare
   fallback (`LEGACY_KEY`) and the once-per-process deprecation. `ServiceConfigTrait::fetchAllConfigs()`
   delegates to it.
-
 - A `Quick start guide and usage` section in the README.
 
 ### Changed
@@ -84,7 +101,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The service provider registers through `laranail/package-tools`, like the rest of the laranail
   family. The config still merges under `laranail.multistorage` and publishes to
   `config/laranail/multistorage.php`; the package's own file is now `config/multistorage.php`.
-
 - The config publishes under `laranail::multistorage-config`. The bare `config` tag still works
   (deprecated) -- it is shared with every package that does the same.
 - CI runs the test suite, which until now did not exist.
@@ -122,12 +138,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   R2, B2 and others do not implement. Amazon S3 keeps it; any disk can set `retain_visibility`.
 - The `local` disk's config entry was named "Cloudflare R2".
 - The README named the community inbox as the vulnerability address; it is security@simtabi.com.
-- The FTP and SFTP disks failed with an error when an application had an adapter older than 3.13, because
-  Laravel 13 passes an option those do not know. Composer now refuses `league/flysystem-ftp` and
-  `league/flysystem-sftp-v3` below 3.13 beside this package.
-
 - **Configuration is read where the provider registers it.** `ServiceConfigTrait` read the bare
   `multistorage` key while the defaults and the published file live at `laranail.multistorage`,
   so every disk service received an empty config. It now reads `laranail.multistorage`.
 - `MultiStorageException` declares `?Exception $previous`, which PHP 8.4 deprecates leaving implicit.
-
